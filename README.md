@@ -60,7 +60,7 @@ Alternatively, copy `skills/title-abstract-screening` into `~/.claude/skills/`.
 
 **Codex** (OpenAI's coding agent). Copy or link `skills/title-abstract-screening` into `~/.agents/skills/`, or work inside a clone of this repository, which exposes the skill under `.agents/skills/`. This route has yet to be tested.
 
-**ChatGPT and other chats without skills.** Create a ChatGPT Project, paste `chatgpt/project-instructions.md` into its instructions and add `chatgpt/reviewer-brief.md` and the two scripts as project files. The two reviewers are then two fresh chats that you open yourself and give the files the assistant prepares. This route has yet to be tested.
+**ChatGPT and other chats without skills.** Create a ChatGPT Project, paste `chatgpt/project-instructions.md` into its instructions and add `chatgpt/reviewer-brief.md` and the two scripts as project files. The two reviewers are then two fresh chats that you open yourself outside the Project, so that they cannot see its instructions, and give the files the assistant prepares. This route has yet to be tested.
 
 Assistants decide whether to use a skill by matching the request against the skill's description, and an informal request may be answered without it. To make sure the skill is used, mention it, for example "use the title-abstract-screening skill to screen these records".
 
