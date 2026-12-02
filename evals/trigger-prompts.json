@@ -1,0 +1,22 @@
+{
+  "skill": "title-abstract-screening",
+  "should_trigger": [
+    "screen these records",
+    "screen this records",
+    "Can you screen this spreadsheet for my scoping review?",
+    "Which of these papers should I include? (CSV attached)",
+    "I want to screen the records in results.csv",
+    "Help me agree inclusion and exclusion criteria and pilot them on a few abstracts",
+    "Run two independent AI reviewers over my title and abstract export",
+    "Reconcile the two screening files and tell me what I need to decide",
+    "Deduplicate my Scopus and Web of Science export before screening",
+    "Give me PRISMA numbers up to reports sought"
+  ],
+  "should_not_trigger": [
+    "Assess these 12 full-text PDFs against my criteria",
+    "Extract sample size and outcomes from the included studies",
+    "Peer-review this systematic review manuscript",
+    "Write the discussion section of my review",
+    "Summarise this abstract for me"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "academic-skills",
+  "owner": {
+    "name": "Ferdinand Senam Hassan"
+  },
+  "plugins": [
+    {
+      "name": "academic-skills",
+      "source": "./",
+      "description": "Agent skills for academic research. Includes title-abstract-screening: AI-assisted title-and-abstract screening with criteria agreed on real records, two independent blind AI reviewers and every decision left to the researcher.",
+      "version": "0.1.0"
+    }
+  ]
+}

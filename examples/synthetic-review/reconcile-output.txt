@@ -1,0 +1,13 @@
+records: 20; identical codes: 16
+advance-or-uncertain vs rest: raw agreement 90.0%, Cohen's kappa 0.79
+all five codes: raw agreement 80.0%, Cohen's kappa 0.63
+excluding 2 locked calibration records (18 left): raw agreement 88.9%, Cohen's kappa 0.75 (calibration records shaped the criteria)
+agreed exclusions (not locked): 11; sampled for check: 10 (90.9%); rule: max(ceil(0.1 x 11), 10), capped at 11; seed 20261202
+locked researcher rulings carried forward: 2
+  auto: 1
+  check: 10
+  corpus (both ADV): 4
+  corpus (split): 3
+  locked: 2
+check sample IDs: S002, S004, S005, S010, S011, S013, S015, S017, S019, S020
+written: reconciliation_v1.csv

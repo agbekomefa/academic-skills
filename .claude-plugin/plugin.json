@@ -1,0 +1,16 @@
+{
+  "name": "academic-skills",
+  "version": "0.1.0",
+  "description": "Agent skills for academic research. Includes title-abstract-screening: AI-assisted title-and-abstract screening with criteria agreed on real records, two independent blind AI reviewers and every decision left to the researcher.",
+  "author": {
+    "name": "Ferdinand Senam Hassan"
+  },
+  "repository": "https://github.com/agbekomefa/academic-skills",
+  "license": "Apache-2.0",
+  "keywords": [
+    "systematic-review",
+    "screening",
+    "prisma",
+    "research"
+  ]
+}
