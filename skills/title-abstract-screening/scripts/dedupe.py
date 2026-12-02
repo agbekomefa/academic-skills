@@ -7,6 +7,9 @@ proposes pairs; it changes nothing. Check every title-only match by hand.
 
 Input: CSV or JSONL with at least `id` and `title`; `doi`, `database`,
 `first_author` (or `authors`), `year`, `source` are used when present.
+Column names are matched without regard to case, spaces or hyphens, and common
+export headers are accepted: `ID`, `Record ID`, `Key`, `Article Title`,
+`Author(s)`, `Source title`, `Journal`, `Publication Year`.
 
 Usage:
   python3 -I dedupe.py records.jsonl --out candidates.csv [--prefer Scopus]
@@ -19,12 +22,38 @@ import sys
 import unicodedata
 
 
+ALIASES = {
+    "record_id": "id", "key": "id", "recordid": "id",
+    "article_title": "title", "document_title": "title",
+    "author": "authors", "author_s": "authors", "author_full_names": "authors",
+    "source_title": "source", "journal": "source", "publication_title": "source",
+    "publication_year": "year", "py": "year",
+}
+
+
+def norm_key(k):
+    k = re.sub(r"[^a-z0-9]+", "_", (k or "").strip().lower()).strip("_")
+    return ALIASES.get(k, k)
+
+
 def load(path):
     if path.endswith(".jsonl"):
         with open(path, encoding="utf-8") as f:
-            return [json.loads(line) for line in f if line.strip()]
-    with open(path, encoding="utf-8-sig", newline="") as f:
-        return list(csv.DictReader(f))
+            rows = [json.loads(line) for line in f if line.strip()]
+    else:
+        with open(path, encoding="utf-8-sig", newline="") as f:
+            rows = list(csv.DictReader(f))
+    out = []
+    for r in rows:
+        n = {}
+        for k, v in r.items():
+            nk = norm_key(k)
+            if nk not in n or not n[nk]:
+                n[nk] = v
+        out.append(n)
+    if out and ("id" not in out[0] or "title" not in out[0]):
+        sys.exit("error: need an id and a title column; found: " + ", ".join(rows[0].keys()))
+    return out
 
 
 def norm_doi(d):

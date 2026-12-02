@@ -179,6 +179,25 @@ class TestDedupe(Tmp):
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("duplicate groups: 2", out.stdout)
 
+    def test_export_headers_accepted(self):
+        p = self.write_csv("export.csv", ["ID", "Authors", "Year", "Source title", "Title"],
+                           [["S1", "Quist Q.", "2020", "J X", "Solar water heating in small hotels"],
+                            ["S2", "Other O.", "2021", "J Y", "Solar Water Heating in Small Hotels!"]])
+        out_csv = self.path("d.csv")
+        out = run(DEDUPE, p, "--out", out_csv)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("duplicate groups: 1", out.stdout)
+        with open(out_csv, encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual(rows[0]["first_author"], "Quist Q.")
+        self.assertEqual(rows[0]["source"], "J X")
+
+    def test_missing_title_column_named(self):
+        p = self.write_csv("bad.csv", ["ID", "Heading"], [["S1", "x"]])
+        out = run(DEDUPE, p, "--out", self.path("d.csv"))
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("need an id and a title column", out.stderr)
+
 
 class TestExample(unittest.TestCase):
     def test_example_reviewer_outputs_validate(self):
