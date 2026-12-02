@@ -1,0 +1,21 @@
+id,code,reason_code,note,abstract_end
+S001,ADV,,Owner or business adoption decision in small accommodation.,adoption decisions in small hospitality businesses.
+S002,EX,OUTCOME,Fails the criterion named in the reason code.,inform collector selection for humid regions.
+S003,UNC,,Positive signal; small-hotel results may not be separable.,for the sample as a whole.
+S004,EX,EVIDENCE,Fails the criterion named in the reason code.,Implications for policy makers are discussed.
+S005,EX,SETTING,Fails the criterion named in the reason code.,systems. The study concerns private dwellings.
+S006,ADV,,Owner or business adoption decision in small accommodation.,transferred maintenance responsibility to the supplier.
+S007,EX,OUTCOME,Fails the criterion named in the reason code.,study models a single hypothetical hotel.
+S008,EX,EVIDENCE,Fails the criterion named in the reason code.,Gaps for future research are identified.
+S009,ADV,,Owner or business adoption decision in small accommodation.,abandoned installation after negative peer experiences.
+S010,EX,LANG,Fails the criterion named in the reason code.,información técnica fueron las barreras principales.
+S011,EX,OUTCOME,Fails the criterion named in the reason code.,small hotels in their demand patterns.
+S012,ADV,,Owner or business adoption decision in small accommodation.,that certification audits prompted the investment.
+S013,EX,DOC,Fails the criterion named in the reason code.,use in accommodation and visitor behaviour.
+S014,ADV,,Owner or business adoption decision in small accommodation.,were more likely to plan another.
+S015,EX,OUTCOME,Fails the criterion named in the reason code.,groundwater. Water treatment recommendations are made.
+S016,UNC,,Positive signal; small-hotel results may not be separable.,and does not examine adoption decisions.
+S017,EX,SETTING,Fails the criterion named in the reason code.,The study concerns public health facilities.
+S018,ADV,,Owner or business adoption decision in small accommodation.,is set entirely in one region.
+S019,EX,DOC,Fails the criterion named in the reason code.,out an agenda for future research.
+S020,EX,OUTCOME,Fails the criterion named in the reason code.,connection to hotels or water heating.
