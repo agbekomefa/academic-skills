@@ -10,6 +10,6 @@ Dated runs of the skill on each platform. The ten-record runs used a sample from
 | pending | ChatGPT Project with `chatgpt/` files | Two fresh chats run by the researcher | |
 | pending | Codex | | |
 
-The scripts are tested on every push (`tests/`, Python 3.8 and 3.12 on Linux, macOS and Windows).
+The scripts are tested on every push (`tests/`, Python 3.9 and 3.13 on Linux, macOS and Windows).
 
 No accuracy study of this skill against human screening has been carried out. The runs above show that the workflow behaves as designed on a small sample; they do not estimate sensitivity or specificity.
