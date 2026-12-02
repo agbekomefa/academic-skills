@@ -40,4 +40,4 @@ A single override needs no pause. A pattern means the criteria are missing a rul
 
 ## Reading back
 
-Read back every decision. `UNC` is a decision (full text, with its question); a blank is unanswered and stays pending; never infer approval from silence. Write the decisions into reconciliation v2 and check that only the researcher columns changed. A reason is not required for title-and-abstract exclusions under PRISMA 2020, but reasons make the pause useful, so invite a few words where a decision overturns both reviewers.
+Read back every decision. `UNC` is a decision (full text, with its question); a blank is unanswered and stays pending; never infer approval from silence. Write the decisions into reconciliation v2 and check that only the researcher columns changed. A reason is not required for title-and-abstract exclusions under PRISMA 2020, but reasons make the pause useful, so invite a few words where a decision overturns both reviewers. If the researcher's reasons span more than one exclusion code, ask which one to record; do not pick it for them, even by the order of exclusion reasons.

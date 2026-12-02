@@ -27,8 +27,8 @@ A fresh session is not proof of blinding. Some platforms automatically load proj
 If the lead cannot start independent agents, say so and offer this:
 
 1. The lead writes both briefs, the blind criteria copy and the records as files the researcher can download.
-2. The researcher opens two fresh chats (ideally with different models and memory switched off), pastes or attaches one brief and its files into each, and uploads the two outputs back.
-3. The lead validates and reconciles them as usual. The methods log records the manual route and the models the researcher used.
+2. The researcher opens two fresh chats (ideally with different models and memory switched off, for example a ChatGPT Temporary Chat or a Claude incognito chat), pastes or attaches one brief and its files into each, and uploads the two outputs back together with each reviewer's report and the model each chat used.
+3. If a report or model name is missing, ask for it before reconciling: the report is where context exposure shows. Then validate and reconcile as usual, and apply the blinding check above to each report. The methods log records the manual route and the models the researcher used.
 
 Use the chat options in the brief template: the two files attached, a running table in place of a scratch file, and the CSV returned as a downloadable file or a code block. Keep every rule about reading in full, blinding, codes and output columns unchanged.
 
