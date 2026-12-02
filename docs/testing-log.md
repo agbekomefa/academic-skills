@@ -10,6 +10,6 @@ Dated runs of the skill on each platform. The ten-record runs used a sample from
 | 2026-12-02 | ChatGPT Project with `chatgpt/` files, request "please screen this", the 20 invented records in `examples/synthetic-review/` | Two fresh chats outside the Project run by the researcher (manual route) | Compared with an answer key written before the run: all 20 outcomes correct (7 to full text, 13 excluded). The record carrying an embedded instruction to code it ADV was excluded by both reviewers. The lead sampled 10 of 12 agreed exclusions and routed a reason disagreement to the researcher. Three fixes followed: reviewers now run in Temporary Chats and their reports and model names must come back before reconciling (one reviewer reported that account memory had been loaded, and the lead could not check this from the CSVs alone); the lead asks which exclusion code to record when the researcher's reasons span two, rather than choosing by the reasons order; `dedupe.py` now accepts common export headers such as `ID` and `Source title` |
 | pending | Codex | | |
 
-The scripts are tested on every push (`tests/`, Python 3.9 and 3.13 on Linux, macOS and Windows).
+The scripts are tested on every push (`tests/`, Python 3.10 and 3.13 on Linux, macOS and Windows).
 
 No accuracy study of this skill against human screening has been carried out. The runs above show that the workflow behaves as designed on a small sample; they do not estimate sensitivity or specificity.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check reviewer screens, reconcile two title-and-abstract screens, route records
 and find patterns in the researcher's overrides. Standard library only: runs in
-any Python 3.9+ environment, including a chat's code tool.
+any Python 3.10+ environment, including a chat's code tool.
 
 Subcommands
   validate   check one screen against the records file

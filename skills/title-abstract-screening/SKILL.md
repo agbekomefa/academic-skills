@@ -2,7 +2,7 @@
 name: title-abstract-screening
 description: "Screen records, titles and abstracts for a review: use when someone attaches a CSV, Excel file or search export and says 'screen these records', 'screen this spreadsheet' or 'which of these papers should I include'. Runs title-and-abstract screening for a systematic, scoping or literature review with AI assistance, from an attached spreadsheet or exported search results to a confirmed list of records for full-text retrieval: deduplication, criteria agreed on real records, two independent blind AI screens, reconciliation, the researcher's decisions, PRISMA counts to 'reports sought' and a methods paragraph. Works in a plain chat. Use when the researcher asks to screen records, titles or abstracts, agree or pilot screening criteria, deduplicate search results, run or rerun a title-and-abstract reviewer, reconcile title-and-abstract screens or report this stage. Not for retrieving or assessing full texts, data extraction or synthesis, or for peer-reviewing someone else's review."
 license: Apache-2.0
-compatibility: "Any chat or agent environment. Optional scripts need Python 3.9+ (standard library only); without code execution the checks are done by hand."
+compatibility: "Any chat or agent environment. Optional scripts need Python 3.10+ (standard library only); without code execution the checks are done by hand."
 metadata:
   version: "0.1.0"
 ---
