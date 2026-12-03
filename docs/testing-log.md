@@ -12,4 +12,4 @@ Dated runs of the skill on each platform. The ten-record runs used a sample from
 
 The scripts are tested on every push (`tests/`, Python 3.10 and 3.13 on Linux, macOS and Windows).
 
-No accuracy study of this skill against human screening has been carried out. The runs above show that the workflow behaves as designed on a small sample; they do not estimate sensitivity or specificity.
+The claude.ai and Claude Code runs validate agreement with the researcher's prior decisions on ten records from one completed review. Some records also informed the criteria agreed before screening. The ChatGPT Project run checks the workflow against the answer key for twenty invented records. Sensitivity and specificity across reviews remain to be measured.
