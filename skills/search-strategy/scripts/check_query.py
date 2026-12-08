@@ -1,22 +1,25 @@
 #!/usr/bin/env python3
-"""Deterministic syntax, seed-paper recall and PRISMA-S log checks for search-strategy.
+"""Deterministic syntax, seed-recall, export-audit and PRISMA-S checks for search-strategy.
 
 Standard library only (Python 3.10+). Makes no network calls.
 
 Subcommands:
-  syntax      Check Boolean search syntax and database-specific limits.
-  seed-check  Check whether a database export (CSV or RIS) retrieves benchmark seed papers.
-  log-check   Audit a PRISMA-S search log (CSV or Markdown table) for completeness and syntax.
+  syntax        Check Boolean search syntax, bare-acronym risks and database-specific limits.
+  seed-check    Check whether a database export (CSV or RIS) retrieves benchmark seed papers.
+  audit-export  Run Hausner-style keyword/bigram frequency, filter and acronym-noise diagnostics on one CSV or RIS export.
+  log-check     Audit a PRISMA-S search log (CSV or Markdown table) for completeness and syntax.
 
 Examples:
-  python3 check_query.py syntax --db scopus --query 'TITLE-ABS-KEY(("mass timber" OR "cross-laminated timber") AND ("adoption" OR "uptake"))'
+  python3 check_query.py syntax --db scopus --query 'TITLE-ABS-KEY(("mass timber" OR "cross-laminated timber") AND (adopt* OR barrier*))'
   python3 check_query.py syntax --batch queries.csv
   python3 check_query.py seed-check --seeds seeds.csv --results scopus-export.csv
+  python3 check_query.py audit-export --results scopus-export.csv --watch-terms TAM --other-block-terms "technology acceptance,utaut"
   python3 check_query.py log-check --log search-log_v1.csv --require-all-executed
 """
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import csv
 import datetime as dt
 import json
@@ -62,12 +65,39 @@ OUTER_WRAPPER_RE = re.compile(
     re.S | re.I,
 )
 
+# Uppercase tokens that are database operators/field codes rather than acronyms
+RESERVED_UPPER_TOKENS = {
+    "AND", "OR", "NOT", "NEAR", "PRE", "ONEAR",
+    "TI", "AB", "TS", "SU", "KW", "DE", "MH", "TX", "PY", "LA", "DT", "SO",
+    "AK", "KP", "KEY", "ABS", "ALL", "AU", "AF", "DO", "DOI", "EID", "UT",
+    "PMID", "ISSN", "ISBN", "MESH", "NOFT", "PUB", "REF", "SRCT", "SUBJ",
+}
+
+PROX_TOKEN_RE = re.compile(r"^(?:W/\d+|PRE/\d+|NEAR/\d+|ONEAR/\d+|N/\d+|P/\d+|[NW]\d+)$", re.I)
+BARE_ACRONYM_RE = re.compile(r"^[A-Z]{2,4}$")
+
+STOPWORDS = {
+    "a", "about", "above", "across", "after", "again", "against", "all", "also", "am",
+    "among", "an", "and", "any", "are", "as", "at", "be", "because", "been", "before",
+    "being", "below", "between", "both", "but", "by", "can", "could", "data", "did",
+    "do", "does", "doing", "down", "during", "each", "either", "few", "for", "from",
+    "further", "had", "has", "have", "having", "he", "her", "here", "hers", "herself",
+    "him", "himself", "his", "how", "however", "i", "if", "in", "including", "into",
+    "is", "it", "its", "itself", "just", "may", "might", "more", "most", "must", "my",
+    "no", "nor", "not", "now", "of", "off", "on", "once", "one", "only", "or", "other",
+    "our", "ours", "out", "over", "own", "paper", "research", "results", "same", "she",
+    "should", "so", "some", "study", "studies", "such", "than", "that", "the", "their",
+    "theirs", "them", "themselves", "then", "there", "these", "they", "this", "those",
+    "through", "to", "too", "two", "under", "until", "up", "use", "used", "using",
+    "very", "was", "we", "were", "what", "when", "where", "which", "while", "who",
+    "whom", "why", "will", "with", "within", "without", "would", "you", "your",
+}
+
 
 def normalise_db(name: str) -> str:
     raw = (name or "").strip().lower()
     if raw in DB_ALIASES:
         return DB_ALIASES[raw]
-    # Handle labelled variants like "ScienceDirect (sub-query 1)" or "Scopus - Main"
     base = re.split(r"[\(\[\-–—:]", raw, maxsplit=1)[0].strip()
     if base in DB_ALIASES:
         return DB_ALIASES[base]
@@ -91,13 +121,14 @@ class SyntaxResult:
         return not self.errors
 
 
-def _mask_quotes_and_braces(query: str) -> tuple[str, list[str]]:
+def _mask_quotes_and_braces(query: str) -> tuple[str, list[str], list[str]]:
     """Replace straight double-quoted strings and balanced {...} phrases with placeholders.
 
-    Returns (masked_text, structural_errors).
+    Returns (masked_text, structural_errors, quoted_single_acronyms).
     """
     errors: list[str] = []
     out: list[str] = []
+    quoted_acronyms: list[str] = []
     i = 0
     n = len(query)
     while i < n:
@@ -110,7 +141,19 @@ def _mask_quotes_and_braces(query: str) -> tuple[str, list[str]]:
                 errors.append("unmatched double quote '\"'")
                 out.append(" __QUOTED__ ")
                 break
-            out.append(" __QUOTED__ ")
+            inner = query[i + 1 : j].strip()
+            after = query[j + 1 : j + 15]
+            # Catch standalone quoted short uppercase acronyms like "TAM" unless used as an IEEE field label ("TI":) or PubMed proximity ("TAM adopt"[tiab:~5])
+            if (
+                BARE_ACRONYM_RE.match(inner)
+                and inner not in RESERVED_UPPER_TOKENS
+                and not after.lstrip().startswith(":")
+                and not re.match(r"^\s*\[[^\]]*:~\d+\]", after)
+            ):
+                quoted_acronyms.append(inner)
+                out.append(f" __QACR_{inner}__ ")
+            else:
+                out.append(" __QUOTED__ ")
             i = j + 1
         elif ch == "{":
             j = i + 1
@@ -133,28 +176,7 @@ def _mask_quotes_and_braces(query: str) -> tuple[str, list[str]]:
         else:
             out.append(ch)
             i += 1
-    return "".join(out), errors
-
-
-def _strip_outer_wrappers(masked: str) -> str:
-    """Unwrap a single outer database field wrapper or redundant outer parentheses."""
-    s = masked.strip()
-    while True:
-        changed = False
-        # Strip outer field wrapper if its matching ')' is at the very end
-        m = OUTER_WRAPPER_RE.match(s)
-        if m:
-            rest = m.group(1)
-            if _outer_parens_wrap_entire(rest):
-                s = rest[1:-1].strip()
-                changed = True
-                continue
-        if _outer_parens_wrap_entire(s):
-            s = s[1:-1].strip()
-            changed = True
-        if not changed:
-            break
-    return s
+    return "".join(out), errors, quoted_acronyms
 
 
 def _outer_parens_wrap_entire(s: str) -> bool:
@@ -173,10 +195,29 @@ def _outer_parens_wrap_entire(s: str) -> bool:
     return depth == 0
 
 
+def _strip_outer_wrappers(masked: str) -> str:
+    """Unwrap a single outer database field wrapper or redundant outer parentheses."""
+    s = masked.strip()
+    while True:
+        changed = False
+        m = OUTER_WRAPPER_RE.match(s)
+        if m:
+            rest = m.group(1)
+            if _outer_parens_wrap_entire(rest):
+                s = rest[1:-1].strip()
+                changed = True
+                continue
+        if _outer_parens_wrap_entire(s):
+            s = s[1:-1].strip()
+            changed = True
+        if not changed:
+            break
+    return s
+
+
 def _tokenize_boolean(masked: str) -> list[tuple[str, str]]:
     """Tokenize masked query into ('LPAREN'|'RPAREN'|'OP'|'TERM', text)."""
     tokens: list[tuple[str, str]] = []
-    # Keep field tags like [tiab], [MeSH Terms], [tiab:~3] as single terms
     pat = re.compile(r"\(|\)|\[[^\]]*\]|[^\s\(\)\[\]]+")
     raw = pat.findall(masked)
     i = 0
@@ -195,6 +236,34 @@ def _tokenize_boolean(masked: str) -> list[tuple[str, str]]:
             tokens.append(("TERM", tok))
         i += 1
     return tokens
+
+
+def _find_bare_acronyms(tokens: list[tuple[str, str]]) -> list[str]:
+    """Detect standalone 2-4 letter ALL-CAPS acronyms not constrained by a proximity operator."""
+    found: list[str] = []
+    n = len(tokens)
+    for idx, (kind, val) in enumerate(tokens):
+        if kind != "TERM":
+            continue
+        acr = ""
+        m_q = re.fullmatch(r"__QACR_([A-Z]{2,4})__", val)
+        if m_q:
+            acr = m_q.group(1)
+        elif BARE_ACRONYM_RE.match(val) and val not in RESERVED_UPPER_TOKENS:
+            acr = val
+        if not acr:
+            continue
+        # Skip if immediately preceded or followed by a proximity operator (ignoring postfix [tiab] tags)
+        prev_tok = tokens[idx - 1][1] if idx > 0 else ""
+        next_idx = idx + 1
+        if next_idx < n and tokens[next_idx][1].startswith("["):
+            next_idx += 1
+        next_tok = tokens[next_idx][1] if next_idx < n else ""
+        if PROX_TOKEN_RE.match(prev_tok) or PROX_TOKEN_RE.match(next_tok):
+            continue
+        if acr not in found:
+            found.append(acr)
+    return found
 
 
 def check_syntax(query: str, database: str = "generic") -> SyntaxResult:
@@ -221,7 +290,7 @@ def check_syntax(query: str, database: str = "generic") -> SyntaxResult:
         )
 
     # 3. Mask straight quotes and braces
-    masked, mask_errs = _mask_quotes_and_braces(query)
+    masked, mask_errs, _ = _mask_quotes_and_braces(query)
     res.errors.extend(mask_errs)
 
     # 4. Parenthesis balance and empty parentheses
@@ -267,7 +336,6 @@ def check_syntax(query: str, database: str = "generic") -> SyntaxResult:
             elif val == "AND NOT":
                 and_not_count += 1
 
-    # ScienceDirect counts each Boolean word (AND, OR, NOT) towards its 8-connector limit
     connector_total = and_count + or_count + not_count + (2 * and_not_count)
     res.counts = {
         "AND": and_count,
@@ -340,7 +408,14 @@ def check_syntax(query: str, database: str = "generic") -> SyntaxResult:
             f"query has {res.and_blocks} top-level AND blocks (recommended: 2–4); extra AND blocks often collapse recall"
         )
 
-    # 9. Leading wildcard check (outside quotes)
+    # 9. Bare short uppercase acronym risk (pre-run noise guard)
+    bare_acrs = _find_bare_acronyms(tokens)
+    if bare_acrs:
+        res.warnings.append(
+            f"bare short uppercase acronym(s) found ({', '.join(bare_acrs)}); short acronyms are often polysemous — consider spelling out or pairing with a proximity operator (e.g. {bare_acrs[0]} W/5 context*)"
+        )
+
+    # 10. Leading wildcard check (outside quotes)
     leading_wc = re.findall(r"(?<![A-Za-z0-9_])[\*\?][A-Za-z]{2,}", masked_no_brackets)
     if leading_wc:
         msg = f"leading wildcard term(s) found ({', '.join(leading_wc)})"
@@ -349,7 +424,7 @@ def check_syntax(query: str, database: str = "generic") -> SyntaxResult:
         else:
             res.warnings.append(msg + "; verify database support and performance")
 
-    # 10. Database-specific syntax rules
+    # 11. Database-specific syntax rules
     _apply_database_rules(query, masked, masked_no_brackets, tokens, res)
 
     return res
@@ -366,7 +441,7 @@ def _apply_database_rules(
 
     has_scopus_field = bool(re.search(r"\b(?:TITLE-ABS-KEY|TITLE-ABS|AUTHKEY|INDEXTERMS)\s*\(", masked, re.I))
     has_wos_field = bool(re.search(r"\b(?:TS|TI|AB|AK|KP|SO|PY)\s*=", masked))
-    has_pubmed_tag = bool(re.search(r"\[(?:tiab|Title/Abstract|ti|Title|tw|Text Word|MeSH(?:\s+Terms)?|mh(?::noexp)?|majr|pt|la|dp)\]", masked, re.I))
+    has_pubmed_tag = bool(re.search(r"\[(?:tiab|Title/Abstract|ti|Title|tw|Text Word|ot|MeSH(?:\s+Terms)?|mh(?::noexp)?|majr|pt|la|dp)\]", masked, re.I))
     has_proquest_field = bool(re.search(r"\bnoft\s*\(", masked, re.I))
     has_pubmed_prox = bool(re.search(r"\[(?:tiab|Title/Abstract|ti|Title|ad|Affiliation):~\d+\]", masked, re.I))
 
@@ -472,7 +547,7 @@ def _format_syntax_report(res: SyntaxResult, label: str = "") -> str:
 
 
 def cmd_syntax(args: argparse.Namespace) -> int:
-    items: list[tuple[str, str, str]] = []  # (label, db, query)
+    items: list[tuple[str, str, str]] = []
     if args.batch:
         ext = os.path.splitext(args.batch)[1].lower()
         if ext == ".json":
@@ -504,7 +579,7 @@ def cmd_syntax(args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
-# --- Seed-paper recall checker ----------------------------------------------
+# --- Export loading (CSV and RIS) -------------------------------------------
 
 def normalise_doi(doi: str) -> str:
     s = (doi or "").strip().lower()
@@ -528,22 +603,59 @@ def _pick_col(row: dict[str, str], candidates: tuple[str, ...]) -> str:
     return ""
 
 
-def _read_records_csv(path: str) -> list[dict[str, str]]:
-    recs: list[dict[str, str]] = []
+def _split_keywords(raw: str) -> list[str]:
+    if not raw:
+        return []
+    parts = re.split(r"[;|]", raw)
+    return [p.strip() for p in parts if p.strip()]
+
+
+def _read_records_csv(path: str) -> list[dict[str, object]]:
+    recs: list[dict[str, object]] = []
     with open(path, encoding="utf-8-sig", newline="") as f:
         for idx, row in enumerate(csv.DictReader(f), 1):
             low = {k.strip().lower(): (v or "").strip() for k, v in row.items() if k}
             title = _pick_col(low, ("title", "article title", "document title", "ti", "primary title"))
             doi = _pick_col(low, ("doi", "di", "electronic doi", "digital object identifier"))
             rec_id = _pick_col(low, ("id", "record_id", "seed_id", "eid", "ut", "pmid", "accession number")) or f"R{idx}"
-            recs.append({"id": rec_id, "title": title, "doi": doi})
+            abstract = _pick_col(low, ("abstract", "ab", "description"))
+            author_kw = _split_keywords(_pick_col(low, ("author keywords", "keywords", "de", "kw")))
+            index_kw = _split_keywords(_pick_col(low, ("index keywords", "keywords plus", "id_keywords")))
+            doc_type = _pick_col(low, ("document type", "type", "dt", "publication type"))
+            language = _pick_col(low, ("language of original document", "language", "la"))
+            year = _pick_col(low, ("year", "publication year", "py"))
+            recs.append({
+                "id": rec_id,
+                "title": title,
+                "doi": doi,
+                "abstract": abstract,
+                "author_keywords": author_kw,
+                "index_keywords": index_kw,
+                "doc_type": doc_type,
+                "language": language,
+                "year": year,
+            })
     return recs
 
 
-def _read_records_ris(path: str) -> list[dict[str, str]]:
-    recs: list[dict[str, str]] = []
-    cur: dict[str, str] = {}
+def _read_records_ris(path: str) -> list[dict[str, object]]:
+    recs: list[dict[str, object]] = []
+    cur: dict[str, object] = {}
     idx = 0
+
+    def _flush(entry: dict[str, object], n: int) -> dict[str, object]:
+        return {
+            "id": str(entry.get("id") or f"RIS-{n}"),
+            "title": str(entry.get("title", "")),
+            "doi": str(entry.get("doi", "")),
+            "abstract": str(entry.get("abstract", "")),
+            "author_keywords": list(entry.get("author_keywords", [])),
+            "index_keywords": [],
+            "doc_type": str(entry.get("doc_type", "")),
+            "language": str(entry.get("language", "")),
+            "year": str(entry.get("year", "")),
+        }
+
     with open(path, encoding="utf-8-sig") as f:
         for line in f:
             line = line.rstrip("\r\n")
@@ -552,32 +664,42 @@ def _read_records_ris(path: str) -> list[dict[str, str]]:
                 continue
             tag, val = m.group(1), m.group(2).strip()
             if tag == "TY":
-                cur = {}
+                cur = {"doc_type": val, "author_keywords": []}
             elif tag in ("TI", "T1") and "title" not in cur:
                 cur["title"] = val
+            elif tag in ("AB", "N2"):
+                prev = str(cur.get("abstract", ""))
+                cur["abstract"] = f"{prev} {val}".strip() if prev else val
+            elif tag == "KW":
+                kws = cur.setdefault("author_keywords", [])
+                if isinstance(kws, list) and val:
+                    kws.extend(_split_keywords(val))
             elif tag == "DO" and "doi" not in cur:
                 cur["doi"] = val
+            elif tag == "LA" and "language" not in cur:
+                cur["language"] = val
+            elif tag in ("PY", "Y1") and "year" not in cur:
+                ym = re.search(r"\b(19|20)\d{2}\b", val)
+                cur["year"] = ym.group(0) if ym else val
             elif tag in ("ID", "AN") and "id" not in cur:
                 cur["id"] = val
             elif tag == "ER":
                 idx += 1
-                recs.append({
-                    "id": cur.get("id") or f"RIS-{idx}",
-                    "title": cur.get("title", ""),
-                    "doi": cur.get("doi", ""),
-                })
+                recs.append(_flush(cur, idx))
                 cur = {}
     if cur:
         idx += 1
-        recs.append({"id": cur.get("id") or f"RIS-{idx}", "title": cur.get("title", ""), "doi": cur.get("doi", "")})
+        recs.append(_flush(cur, idx))
     return recs
 
 
-def load_export(path: str) -> list[dict[str, str]]:
+def load_export(path: str) -> list[dict[str, object]]:
     if os.path.splitext(path)[1].lower() == ".ris":
         return _read_records_ris(path)
     return _read_records_csv(path)
 
+
+# --- Seed-paper recall checker ----------------------------------------------
 
 def cmd_seed_check(args: argparse.Namespace) -> int:
     seeds = _read_records_csv(args.seeds)
@@ -585,12 +707,12 @@ def cmd_seed_check(args: argparse.Namespace) -> int:
         sys.exit("error: no seed papers found in --seeds")
     results = load_export(args.results)
 
-    by_doi: dict[str, dict[str, str]] = {}
-    by_title: dict[str, dict[str, str]] = {}
-    norm_results: list[tuple[dict[str, str], str, set[str]]] = []
+    by_doi: dict[str, dict[str, object]] = {}
+    by_title: dict[str, dict[str, object]] = {}
+    norm_results: list[tuple[dict[str, object], str, set[str]]] = []
     for r in results:
-        nd = normalise_doi(r["doi"])
-        nt = normalise_title(r["title"])
+        nd = normalise_doi(str(r["doi"]))
+        nt = normalise_title(str(r["title"]))
         if nd:
             by_doi.setdefault(nd, r)
         if nt:
@@ -603,8 +725,11 @@ def cmd_seed_check(args: argparse.Namespace) -> int:
     missed = 0
 
     for s in seeds:
-        s_doi = normalise_doi(s["doi"])
-        s_title = normalise_title(s["title"])
+        s_id = str(s["id"])
+        s_title_raw = str(s["title"])
+        s_doi_raw = str(s["doi"])
+        s_doi = normalise_doi(s_doi_raw)
+        s_title = normalise_title(s_title_raw)
         s_toks = set(s_title.split())
         match_status = "MISSED"
         match_type = ""
@@ -613,12 +738,12 @@ def cmd_seed_check(args: argparse.Namespace) -> int:
         if s_doi and s_doi in by_doi:
             match_status = "FOUND"
             match_type = "doi"
-            matched_id = by_doi[s_doi]["id"]
+            matched_id = str(by_doi[s_doi]["id"])
             found_exact += 1
         elif s_title and s_title in by_title:
             match_status = "FOUND"
             match_type = "title"
-            matched_id = by_title[s_title]["id"]
+            matched_id = str(by_title[s_title]["id"])
             found_exact += 1
         elif len(s_toks) >= 4:
             best_score = 0.0
@@ -637,7 +762,7 @@ def cmd_seed_check(args: argparse.Namespace) -> int:
             if best_rec is not None and best_score >= 0.85:
                 match_status = "NEAR-MATCH"
                 match_type = f"title-similarity({best_score:.2f})"
-                matched_id = best_rec["id"]
+                matched_id = str(best_rec["id"])
                 near_matches += 1
             else:
                 missed += 1
@@ -645,9 +770,9 @@ def cmd_seed_check(args: argparse.Namespace) -> int:
             missed += 1
 
         report_rows.append({
-            "seed_id": s["id"],
-            "seed_title": s["title"],
-            "seed_doi": s["doi"],
+            "seed_id": s_id,
+            "seed_title": s_title_raw,
+            "seed_doi": s_doi_raw,
             "status": match_status,
             "match_type": match_type,
             "matched_record": matched_id,
@@ -678,6 +803,119 @@ def cmd_seed_check(args: argparse.Namespace) -> int:
     return 0
 
 
+# --- Export diagnostic (Hausner-style term frequency & acronym noise) -------
+
+def _extract_bigrams(text: str) -> list[str]:
+    words = re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)?", text.lower())
+    bigrams: list[str] = []
+    for a, b in zip(words, words[1:]):
+        if len(a) < 2 or len(b) < 2:
+            continue
+        if a in STOPWORDS or b in STOPWORDS:
+            continue
+        if a.isdigit() and b.isdigit():
+            continue
+        bigrams.append(f"{a} {b}")
+    return bigrams
+
+
+def cmd_audit_export(args: argparse.Namespace) -> int:
+    records = load_export(args.results)
+    if not records:
+        print("ERROR: no records found in export")
+        return 1
+
+    top_n = max(1, args.top)
+    years: list[int] = []
+    doc_types: Counter[str] = Counter()
+    languages: Counter[str] = Counter()
+    author_kws: Counter[str] = Counter()
+    index_kws: Counter[str] = Counter()
+    bigrams: Counter[str] = Counter()
+    missing_abs = 0
+
+    for r in records:
+        y = str(r.get("year", ""))
+        ym = re.search(r"\b(19|20)\d{2}\b", y)
+        if ym:
+            years.append(int(ym.group(0)))
+        dt_val = str(r.get("doc_type", "")).strip()
+        if dt_val:
+            doc_types[dt_val] += 1
+        lang_val = str(r.get("language", "")).strip()
+        if lang_val:
+            languages[lang_val] += 1
+        abs_txt = str(r.get("abstract", "")).strip()
+        if not abs_txt:
+            missing_abs += 1
+        for kw in r.get("author_keywords", []):
+            author_kws[str(kw).strip().lower()] += 1
+        for kw in r.get("index_keywords", []):
+            index_kws[str(kw).strip().lower()] += 1
+        combined = f"{r.get('title', '')} {abs_txt}"
+        for bg in set(_extract_bigrams(combined)):
+            bigrams[bg] += 1
+
+    lines: list[str] = []
+    lines.append(f"Export audit: {os.path.basename(args.results)}")
+    lines.append(f"  Records read: {len(records)} (missing abstract: {missing_abs})")
+    if years:
+        lines.append(f"  Year span: {min(years)}–{max(years)}")
+    if doc_types:
+        lines.append("  Document types: " + ", ".join(f"{k} ({v})" for k, v in doc_types.most_common(10)))
+    if languages:
+        lines.append("  Languages: " + ", ".join(f"{k} ({v})" for k, v in languages.most_common(10)))
+
+    if author_kws:
+        lines.append(f"  Top author keywords (top {top_n}):")
+        for kw, cnt in author_kws.most_common(top_n):
+            lines.append(f"    {cnt:4d}  {kw}")
+    if index_kws:
+        lines.append(f"  Top index keywords (top {top_n}):")
+        for kw, cnt in index_kws.most_common(top_n):
+            lines.append(f"    {cnt:4d}  {kw}")
+    if bigrams:
+        lines.append(f"  Top title/abstract phrases (record frequency, top {top_n}):")
+        for bg, cnt in bigrams.most_common(top_n):
+            lines.append(f"    {cnt:4d}  {bg}")
+
+    watch_terms = [t.strip() for t in (args.watch_terms or "").split(",") if t.strip()]
+    other_terms = [t.strip().lower() for t in (args.other_block_terms or "").split(",") if t.strip()]
+
+    if watch_terms:
+        lines.append("  Watch-term / acronym noise check:")
+        for term in watch_terms:
+            pat = re.compile(rf"\b{re.escape(term)}\b", re.I)
+            matched = []
+            sole_matched = []
+            co_bigrams: Counter[str] = Counter()
+            for r in records:
+                akw = " ".join(str(k) for k in r.get("author_keywords", []))
+                ikw = " ".join(str(k) for k in r.get("index_keywords", []))
+                blob = f"{r.get('title', '')} {r.get('abstract', '')} {akw} {ikw}"
+                if pat.search(blob):
+                    matched.append(r)
+                    blob_low = blob.lower()
+                    has_other = any(ot in blob_low for ot in other_terms)
+                    if other_terms and not has_other:
+                        sole_matched.append(r)
+                    if not other_terms or not has_other:
+                        for bg in set(_extract_bigrams(blob)):
+                            co_bigrams[bg] += 1
+            extra = f" (sole match without other block terms: {len(sole_matched)})" if other_terms else ""
+            lines.append(f"    {term}: matched {len(matched)} of {len(records)} records{extra}")
+            if co_bigrams:
+                top_co = ", ".join(f"{bg} ({cnt})" for bg, cnt in co_bigrams.most_common(8))
+                lines.append(f"      Top co-occurring phrases: {top_co}")
+
+    report = "\n".join(lines)
+    print(report)
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as f:
+            f.write(report + "\n")
+    return 0
+
+
 # --- PRISMA-S search log auditor --------------------------------------------
 
 def _parse_md_table(path: str) -> list[dict[str, str]]:
@@ -689,14 +927,13 @@ def _parse_md_table(path: str) -> list[dict[str, str]]:
         headers = [c.strip().lower() for c in line.strip().strip("|").split("|")]
         if "database" in headers and "status" in headers:
             rows: list[dict[str, str]] = []
-            j = i + 2  # skip separator row
+            j = i + 2
             while j < len(lines) and lines[j].strip().startswith("|"):
                 cells = [c.strip() for c in lines[j].strip().strip("|").split("|")]
                 if len(cells) < len(headers):
                     cells.extend([""] * (len(headers) - len(cells)))
                 row = {}
                 for h, val in zip(headers, cells):
-                    # Strip enclosing markdown inline code ticks
                     if len(val) >= 2 and val.startswith("`") and val.endswith("`"):
                         val = val[1:-1].strip()
                     row[h] = val
@@ -801,10 +1038,10 @@ def cmd_log_check(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Search-strategy syntax, seed-recall and PRISMA-S log checker.")
+    p = argparse.ArgumentParser(description="Search-strategy syntax, seed-recall, export-audit and PRISMA-S log checker.")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    ps = sub.add_parser("syntax", help="Check Boolean search syntax and database-specific limits.")
+    ps = sub.add_parser("syntax", help="Check Boolean search syntax, bare-acronym risks and database-specific limits.")
     ps.add_argument("--db", default="generic", help=f"Target database ({', '.join(SUPPORTED_DBS)}).")
     ps.add_argument("--query", help="Search query string to check.")
     ps.add_argument("--file", help="Path to a text file containing one search query.")
@@ -818,6 +1055,14 @@ def build_parser() -> argparse.ArgumentParser:
     pseed.add_argument("--out", help="Optional CSV output path for per-seed match details.")
     pseed.add_argument("--allow-misses", action="store_true", help="Exit 0 even when seeds are missed (report only).")
     pseed.set_defaults(func=cmd_seed_check)
+
+    paud = sub.add_parser("audit-export", help="Run term-frequency, filter and acronym-noise diagnostics on a CSV or RIS export.")
+    paud.add_argument("--results", required=True, help="Database export file (.csv or .ris).")
+    paud.add_argument("--top", type=int, default=15, help="Number of top keywords/phrases to display (default 15).")
+    paud.add_argument("--watch-terms", help="Comma-separated suspect terms or acronyms to audit for noise (e.g. TAM,BIM).")
+    paud.add_argument("--other-block-terms", help="Comma-separated unambiguous terms from the same concept block to count watch-term-only matches.")
+    paud.add_argument("--out", help="Optional text/Markdown path to save the audit report.")
+    paud.set_defaults(func=cmd_audit_export)
 
     plog = sub.add_parser("log-check", help="Audit a PRISMA-S search log (CSV or Markdown table).")
     plog.add_argument("--log", required=True, help="Path to PRISMA-S search log (.csv or .md).")

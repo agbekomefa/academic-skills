@@ -18,6 +18,7 @@ Verification mode: [`scripts/check_query.py` / manual checks by hand].
 - **Framework:** [PICO / PCC / SPIDER / CIMO / PEO / SPICE]
 - **Core `AND` blocks (2–4):** [Block 1] `AND` [Block 2] `AND` [Block 3]
 - **Target posture:** [high sensitivity / balanced / precision-focused]
+- **Term-development method(s):** [assistant-led web pearl growing / researcher-supplied pearl growing / prior-review adaptation / objective frequency analysis (Hausner et al., 2012) / structured conceptual expansion]
 
 ## 2. Benchmark (seed) papers
 

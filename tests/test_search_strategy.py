@@ -134,6 +134,79 @@ class TestSyntaxChecks(Tmp):
         self.assertEqual(out.returncode, 0, out.stdout)
         self.assertIn("Result: PASS", out.stdout)
 
+    def test_bare_acronym_warns_unless_proximity_constrained(self):
+        bare = 'TITLE-ABS-KEY(("technology acceptance model" OR TAM OR "BIM") AND (manufactur* OR factory))'
+        w = run(CHECK, "syntax", "--db", "scopus", "--query", bare)
+        self.assertEqual(w.returncode, 0, w.stdout)
+        self.assertIn("bare short uppercase acronym(s) found (TAM, BIM)", w.stdout)
+        s = run(CHECK, "syntax", "--db", "scopus", "--query", bare, "--strict")
+        self.assertEqual(s.returncode, 1)
+
+        prox = 'TITLE-ABS-KEY(("technology acceptance model" OR (TAM W/5 (accept* OR adopt*))) AND (manufactur* OR factory))'
+        ok = run(CHECK, "syntax", "--db", "scopus", "--query", prox, "--strict")
+        self.assertEqual(ok.returncode, 0, ok.stdout)
+        self.assertNotIn("bare short uppercase acronym", ok.stdout)
+
+
+class TestAuditExport(Tmp):
+    def test_csv_audit_reports_filters_keywords_and_acronym_noise(self):
+        exp = self.write_csv(
+            "pilot.csv",
+            ["EID", "Title", "Abstract", "Author Keywords", "Document Type", "Language", "Year"],
+            [
+                ["E1", "Employee technology acceptance in Industry 5.0 factories",
+                 "Survey of operators using TAM and perceived usefulness in manufacturing.",
+                 "Technology acceptance model; Industry 5.0; Operator 4.0", "Article", "English", "2025"],
+                ["E2", "Thermal activity monitor TAM analysis of polymer curing",
+                 "Calorimetric measurements using a thermal activity monitor in factory QA.",
+                 "Thermal activity monitor; Polymers", "Article", "English", "2024"],
+                ["E3", "Test access mechanism TAM optimisation for chip manufacturing",
+                 "Hardware testing architecture using TAM scan chains.",
+                 "Test access mechanism; Semiconductor testing", "Book Chapter", "German", "2023"],
+            ],
+        )
+        out_md = self.path("audit.md")
+        res = run(
+            CHECK, "audit-export", "--results", exp, "--top", "5",
+            "--watch-terms", "TAM",
+            "--other-block-terms", "technology acceptance,perceived usefulness,utaut",
+            "--out", out_md,
+        )
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("Records read: 3", res.stdout)
+        self.assertIn("Book Chapter (1)", res.stdout)
+        self.assertIn("German (1)", res.stdout)
+        self.assertIn("industry 5.0", res.stdout)
+        self.assertIn("TAM: matched 3 of 3 records (sole match without other block terms: 2)", res.stdout)
+        self.assertIn("thermal activity", res.stdout)
+        self.assertTrue(os.path.isfile(out_md))
+
+    def test_ris_audit_reads_keywords_and_types(self):
+        ris = self.write_text("pilot.ris", "\n".join([
+            "TY  - JOUR",
+            "TI  - Rainwater harvesting adoption in commercial offices",
+            "AB  - Facility managers report cost barriers to rainwater harvesting.",
+            "KW  - Rainwater harvesting",
+            "KW  - Commercial buildings",
+            "PY  - 2024",
+            "LA  - English",
+            "ER  -",
+            "",
+            "TY  - CONF",
+            "TI  - Stormwater capture in retail parks",
+            "AB  - Municipal compliance drives stormwater capture adoption.",
+            "KW  - Stormwater capture",
+            "PY  - 2025",
+            "LA  - English",
+            "ER  -",
+        ]))
+        res = run(CHECK, "audit-export", "--results", ris, "--top", "5")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("Records read: 2", res.stdout)
+        self.assertIn("Year span: 2024–2025", res.stdout)
+        self.assertIn("rainwater harvesting", res.stdout)
+        self.assertIn("stormwater capture", res.stdout)
+
 
 class TestSeedCheck(Tmp):
     def test_csv_doi_and_title_matching_plus_near_match_and_miss(self):

@@ -29,6 +29,10 @@ python3 skills/search-strategy/scripts/check_query.py seed-check \
   --seeds examples/synthetic-search/seeds.csv \
   --results examples/synthetic-search/scopus-test-export_v2.ris
 
+python3 skills/search-strategy/scripts/check_query.py audit-export \
+  --results examples/synthetic-search/scopus-test-export_v1.csv \
+  --top 10
+
 python3 skills/search-strategy/scripts/check_query.py log-check \
   --log examples/synthetic-search/search-log_v1.csv \
   --require-all-executed
