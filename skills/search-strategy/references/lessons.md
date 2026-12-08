@@ -1,0 +1,12 @@
+# Lessons behind the safeguards
+
+Each safeguard in `SKILL.md` answers a recurring failure mode in AI-assisted literature search design. Read this once so the rules are applied for their reasons.
+
+| Failure mode | Safeguard |
+|---|---|
+| Language models routinely fabricate plausible-sounding MeSH, Emtree or CINAHL subject headings that do not exist in the database thesaurus, silently returning zero hits on those clauses. | Never claim a controlled-vocabulary heading is verified unless copied from a seed paper's database record or confirmed in the live thesaurus. Tag all other candidates `[UNVERIFIED — check database thesaurus]`, and let `check_query.py` block unverified strings from being marked ready or executed. |
+| Copying a Scopus or PubMed string directly into ScienceDirect silently breaks or truncates the query because ScienceDirect caps Boolean connectors at 8 per field and ignores wildcards and proximity operators. | Enforce ScienceDirect's 8-Boolean limit, no-wildcard and no-proximity rules in `database-syntax.md` and `check_query.py`; split into logged sub-queries when needed. |
+| Mixing `AND` and `OR` without parentheses flips query logic differently across databases (Scopus evaluates `OR` before `AND`; WoS and PubMed evaluate `AND` before `OR`). | Parenthesise every `OR` block explicitly and flag unparenthesised mixed `AND`/`OR` as a hard syntax error. |
+| Translating every letter of PICO, SPIDER or CIMO into its own `AND` block (5–6 blocks) drops relevant papers whose abstracts leave outcomes, mechanisms or study design implicit. | Limit core conceptual logic to **2–4 `AND` blocks**, and test every translated string against 3–10 real seed papers before full export. |
+| Cross-database syntax leaks (`W/3` left in Web of Science, bare `NOT` left in Scopus, lowercase `and`/`or` or `?` left in PubMed, 2-letter `ab*` truncation in WoS) silently distort retrieval counts without always triggering a database error banner. | Run `scripts/check_query.py syntax --db <database>` on every translated string before execution. |
+| Teams accidentally paste an early draft search string into the manuscript Methods section instead of the final string that produced the exported records. | Keep every draft explicitly labelled `planned` until executed, log iterations cleanly, and run `scripts/check_query.py log-check` to separate planned rows from verified executed rows. |

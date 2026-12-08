@@ -1,0 +1,5 @@
+label,database,query
+flawed-scopus,scopus,"TITLE-ABS-KEY((""rainwater harvesting"" NEAR/3 building*) AND (adopt* OR barrier*) NOT residential)"
+flawed-pubmed,pubmed,"(""Rainwater""[MeSH Terms] [UNVERIFIED] or ""rainwater harvesting""[tiab]) AND (organi?ation*[tiab] OR car*[tiab])"
+flawed-sciencedirect,sciencedirect,"(""rainwater harvesting"" OR ""stormwater capture"" OR ""roof-water collection"" OR ""water harvesting"" OR ""rainwater reuse"") AND (""commercial building*"" OR ""office building*"" OR ""shopping centre"" OR hotel) AND (adoption OR uptake OR barrier)"
+flawed-wos,wos,"TS=(""rainwater harvesting"" OR ""water harvesting"" AND ""commercial building*"" AND ab*)"

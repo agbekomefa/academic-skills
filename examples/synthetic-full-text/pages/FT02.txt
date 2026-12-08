@@ -1,0 +1,27 @@
+===== PDF PAGE 1 =====
+SYNTHETIC EXAMPLE ARTICLE (INVENTED FOR TESTING)
+Decision Factors for Rainwater Harvesting in Johannesburg Shopping Centres
+N. Dlamini and T. Mokoena (2024) | Synthetic Journal of Urban Water Management,
+8(1), 15-28
+Abstract: This multiple-case study explores institutional and operational drivers
+behind rainwater harvesting adoption in three regional shopping centres in
+Johannesburg, South Africa.
+1. Context: Retail centres consume large non-potable water volumes for ablutions
+and cooling towers. Municipal water restrictions in Gauteng prompted several
+retail landlords to evaluate alternative water supply systems.
+2. Methods: We conducted semi-structured interviews with 18 facility managers,
+engineers and retail portfolio directors across three commercial shopping centres
+in Johannesburg (labelled Centre A, Centre B and Centre C) during 2023,
+supplemented by capital approval records.
+
+===== PDF PAGE 2 =====
+Dlamini and Mokoena (2024) - Page 2
+3. Findings: Operational continuity during municipal supply failures outweighed
+direct tariff savings in every adoption decision. Portfolio directors at Centres A
+and B approved rainwater storage retrofits primarily to avoid tenant trading
+disruptions.
+At Centre C, management deferred adoption because municipal bylaw compliance for
+dual-reticulation plumbing was perceived as unclear and slow to permit.
+4. Conclusion: Business-continuity risk and clear municipal permitting rules are
+decisive adoption factors for commercial retail centres.
+

@@ -1,20 +1,23 @@
 cff-version: 1.2.0
-message: "If you use this skill in a review, please cite it as below and report the version you used."
-title: "title-abstract-screening: an agent skill for AI-assisted title-and-abstract screening with two independent reviewers"
+message: "If you use a skill from this collection in a review, please cite it as below and report both the repository version and the skill version you used."
+title: "academic-skills: agent skills for AI-assisted systematic and scoping reviews"
 type: software
 authors:
   - family-names: Hassan
     given-names: Ferdinand Senam
     orcid: "https://orcid.org/0009-0005-2171-1332"
     affiliation: "University of Pretoria"
-version: 0.1.0
-date-released: 2026-12-02
+version: 0.2.0
+date-released: 2026-12-08
 license: Apache-2.0
 repository-code: "https://github.com/agbekomefa/academic-skills"
 keywords:
   - systematic review
   - scoping review
+  - search strategy
+  - PRISMA-S
   - title and abstract screening
+  - full-text screening
   - large language models
   - agent skills
   - PRISMA

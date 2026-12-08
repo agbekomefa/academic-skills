@@ -1,0 +1,93 @@
+# Search strategy
+
+A set of written instructions and a Python verification script that an AI assistant follows to take a review from a research question and known benchmark ("seed") papers to reproducible, database-specific Boolean search strings that pass syntax and PRESS 2015 checks, retrieve the benchmark papers in live testing, and are documented in a PRISMA-S search log.
+
+Version 0.1.0 · Apache-2.0 licence · research use · chat-first (claude.ai, ChatGPT) and local agents (Claude Code, Codex)
+
+[Install](#install) · [Try the example](#quick-start) · [Evidence and limits](#evidence-and-limits)
+
+## What it does
+
+A literature search determines the ceiling on what a systematic, scoping or literature review can find. This skill works **standalone** in plain web chat or a local agent, and hands its executed PRISMA-S search log straight into [`title-abstract-screening`](title-abstract-screening.md) and downstream PRISMA flow reporting.
+
+The assistant first matches the review type to an appropriate concept framework (PICO/PICOS, PCC for JBI scoping reviews, SPIDER for qualitative/mixed reviews, CIMO for management/organisational reviews, or PEO/SPICE) and scopes the query to **2–4 core `AND` blocks** so secondary facets do not silently collapse recall. Next, using seed-paper pearl growing and the JBI three-step approach, it extracts natural-language phrases and indexing terms from 3–10 benchmark papers, expands synonyms and UK/US variants, and translates the canonical Boolean logic across target databases (Scopus, Web of Science, PubMed/MEDLINE, ScienceDirect, EBSCOhost, ProQuest and IEEE Xplore) following Bramer et al. (2018).
+
+Before any string is executed, `scripts/check_query.py` checks syntax and database-specific rules deterministically, and the assistant runs a structured **PRESS 2015** six-domain audit (with an optional blind second-session PRESS review for formal systematic reviews). After the researcher runs the live searches and returns test exports or hit counts, the script checks seed-paper retrieval against CSV or RIS exports and audits the completed **PRISMA-S** search log.
+
+## Key safeguards
+
+- **No fabricated controlled vocabulary.** Language models frequently invent plausible-sounding MeSH, Emtree or CINAHL subject headings. Any candidate heading not copied from a seed paper's database record or verified by the researcher in the live thesaurus must be tagged `[UNVERIFIED — check database thesaurus]`, and `check_query.py` rejects any string carrying that tag from being marked ready or executed.
+- **2–4 core `AND` blocks.** Prevents over-constraining searches by turning every letter of PICO, SPIDER or CIMO into a mandatory `AND` clause; moves dates, languages and document types to documented database filters where reliable.
+- **Database-specific syntax enforcement.** `check_query.py syntax` catches unbalanced parentheses, curly quotes, lowercase Boolean operators, mixed unparenthesised `AND`/`OR` precedence traps, Scopus bare `NOT`, Web of Science `< 3`-character and PubMed `< 4`-character truncation, PubMed `?`/`$` wildcards, cross-database proximity leaks (`W/n` vs `NEAR/n` vs `Nn` vs `[tiab:~n]`) and **ScienceDirect's hard 8-Boolean-connector limit and no-wildcard rule**.
+- **PRESS 2015 QA (mandatory self-audit + optional blind peer review).** Evaluates every string across all six PRESS 2015 domains (McGowan et al., 2016) and bundles `references/press-reviewer-brief.md` so formal systematic reviews can run an independent blind PRESS critique in a fresh chat or subagent.
+- **Seed-paper recall testing.** `check_query.py seed-check` matches benchmark seed DOIs and normalised titles against Scopus/WoS/generic CSV or RIS test exports so missed seeds trigger targeted block refinement rather than guesswork.
+- **Planned vs executed separation (PRISMA-S).** Draft strings stay labelled `planned` until run by the researcher; `check_query.py log-check` verifies that every `executed` row in a CSV or Markdown PRISMA-S log has an ISO search date, platform, integer hit count, zero `[UNVERIFIED]` markers and clean database syntax.
+
+## Who decides what
+
+| The researcher | The assistant |
+|---|---|
+| Confirms review type, framework, 2–4 concept blocks and target databases | Proposes framework, extracts terms from seed papers and builds the concept table |
+| Verifies any `[UNVERIFIED]` controlled-vocabulary headings in the live thesaurus | Translates canonical Boolean logic to each target database |
+| Runs searches live, supplies hit counts/exports and approves iterations | Runs syntax, PRESS 2015, seed-recall and PRISMA-S log checks |
+| Decides what the manuscript reports and discloses AI use | Maintains the PRISMA-S search log and drafts a methods paragraph on request |
+
+## Install
+
+**Claude Code.** Install the repository marketplace and plugin:
+
+```
+/plugin marketplace add agbekomefa/academic-skills
+/plugin install academic-skills@academic-skills
+```
+
+Alternatively, copy [`skills/search-strategy`](../skills/search-strategy) into `~/.claude/skills/`.
+
+**claude.ai** (plans that offer skills and code execution). Download the release ZIP (`search-strategy-0.1.0.zip`) and upload it under Customize, Skills. With code execution switched on, the assistant runs `scripts/check_query.py` itself; without it, the assistant performs each check by hand and records that in the search log.
+
+**Codex.** Copy or link `skills/search-strategy` into `~/.agents/skills/`, or work inside a clone of this repository (which exposes it under `.agents/skills/search-strategy`).
+
+**ChatGPT and other chats without skills.** Create a ChatGPT Project, paste [`chatgpt/search-strategy/project-instructions.md`](../chatgpt/search-strategy/project-instructions.md) into its instructions and upload [`chatgpt/search-strategy/press-reviewer-brief.md`](../chatgpt/search-strategy/press-reviewer-brief.md) and [`skills/search-strategy/scripts/check_query.py`](../skills/search-strategy/scripts/check_query.py) as project files. For an optional blind PRESS 2015 peer review, open a fresh Temporary Chat outside the Project and paste the filled-in brief.
+
+To ensure the skill loads reliably, name it directly, for example: `"use the search-strategy skill to build Boolean search strings for my review question"`.
+
+## Quick start
+
+Try the worked synthetic example in [`examples/synthetic-search/`](../examples/synthetic-search/): five invented seed papers on commercial-building rainwater harvesting adoption, translated across seven databases (including a two-part ScienceDirect split within the 8-Boolean limit), a file of deliberately flawed queries (`queries-flawed.csv`), two test exports showing a missed seed in v1 (`S04`) resolved in v2 (RIS), and completed PRISMA-S logs in CSV and Markdown.
+
+Attach `examples/synthetic-search/seeds.csv` and ask your assistant:
+
+> "Use the search-strategy skill to build and check Scopus, Web of Science and ScienceDirect search strings for a scoping review on rainwater harvesting adoption in commercial buildings using these seed papers."
+
+Or run `scripts/check_query.py` directly using the commands in [`examples/synthetic-search/README.md`](../examples/synthetic-search/README.md).
+
+## What you get
+
+- concept framework decision and confirmed 2–4 block concept table (with any candidate subject headings clearly tagged for live thesaurus verification);
+- copy-pasteable, database-translated Boolean strings (with ScienceDirect sub-queries where needed);
+- deterministic syntax check output (`check_query.py syntax`) and 6-domain PRESS 2015 audit (plus optional blind PRESS review);
+- seed-paper retrieval report (`check_query.py seed-check`) and iteration log;
+- audited **PRISMA-S** search log (`search-log_v1.md` / `.csv`) ready to hand off to `title-abstract-screening` and PRISMA flow reporting, plus an optional methods paragraph drafted strictly from the log.
+
+## Data and privacy
+
+Your review question, seed paper metadata and any uploaded test exports are sent to the AI provider running your chat or agent. `scripts/check_query.py` reads and writes local files only and makes no network calls. See [SECURITY.md](../SECURITY.md).
+
+## Evidence and limits
+
+Automated unit tests (`tests/test_search_strategy.py`, run across Linux, macOS and Windows on Python 3.10 and 3.13) verify syntax checks across all seven supported databases, precedence/wildcard/ScienceDirect limits, CSV/RIS seed matching and CSV/Markdown PRISMA-S log auditing. End-to-end verification runs are recorded in [the testing log](testing-log.md).
+
+Deterministic syntax checking guarantees structural validity and catches common cross-database errors; it does **not** verify live database indexing, MeSH/Emtree thesaurus validity, or actual retrieval volume. The researcher must verify controlled-vocabulary headings in each live thesaurus and test the final strings against real benchmark papers before exporting records.
+
+## Reporting guidance
+
+Built around four methodological standards:
+
+- **Bramer et al. (2018):** structured concept-table development and systematic multi-database translation (*Journal of the Medical Library Association*, 106(4), 531–541).
+- **PRESS 2015 (McGowan et al., 2016):** six-domain peer review of electronic search strategies (*Journal of Clinical Epidemiology*, 75, 40–46).
+- **PRISMA-S (Rethlefsen et al., 2021):** transparent reporting of literature searches in systematic reviews (*Systematic Reviews*, 10(1), 39).
+- **RAISE (Flemyng et al., 2025):** Cochrane/Campbell/JBI/CEE recommendations for responsible, transparent AI assistance in evidence synthesis.
+
+## How to cite
+
+Cite the repository version you used as given in [CITATION.cff](../CITATION.cff), and note the skill name and version (`search-strategy 0.1.0`) alongside the AI model(s) used to assist strategy development and any blind PRESS review.

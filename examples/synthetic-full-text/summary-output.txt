@@ -1,0 +1,9 @@
+Reports sought for retrieval: 7
+Reports not retrieved: 1
+Reports assessed for eligibility: 6
+Reports excluded at full text: 3
+  by reason: EVIDENCE 1; OUTCOME 1; SETTING 1
+Reports of included studies: 3
+Studies included in review (grouping shared evidence): 2
+  shared_evidence_group STUDY-JHB: FT02, FT05
+PASS

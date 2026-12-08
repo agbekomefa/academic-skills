@@ -1,0 +1,30 @@
+===== PDF PAGE 1 =====
+SYNTHETIC EXAMPLE ARTICLE (INVENTED FOR TESTING)
+Barriers to Rainwater Harvesting Adoption in Accra Office Buildings
+K. Mensah and A. Boateng (2023) | Journal of Synthetic Built Environment, 12(2),
+44-59
+Abstract: Commercial offices in Accra face recurring municipal water
+interruptions. This paper investigates why property owners adopt or reject rooftop
+rainwater harvesting systems.
+1. Introduction: Rapid commercial development in Greater Accra has outpaced piped
+water expansion. Although technical manuals for rooftop catchment systems exist,
+uptake among private office developments remains low.
+2. Methods: Between March and July 2022, we surveyed 48 commercial office building
+managers across central Accra using a structured questionnaire and conducted 12
+follow-up interviews with asset owners. All sampled properties were multi-storey
+commercial office buildings operated for lease or corporate headquarters.
+3. Findings: Capital cost recovery and uncertain maintenance budgets were the
+dominant adoption barriers. Notably, thirty-four of the forty-eight managers
+stated that upfront filtration and storage costs
+
+===== PDF PAGE 2 =====
+Mensah and Boateng (2023) - Page 2
+delayed approval by their investment committees despite recurring municipal supply
+outages during the dry season.
+In contrast, buildings certified under green leasing schemes were more likely to
+adopt rainwater harvesting for toilet flushing and landscape irrigation.
+Interviews confirmed that landlord-tenant split incentives prevented retrofits
+when tenants paid utility bills directly.
+4. Conclusion: Addressing split incentives and publishing verified payback periods
+for commercial offices would accelerate rainwater harvesting adoption in Accra.
+

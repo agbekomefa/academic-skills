@@ -1,0 +1,248 @@
+"""Tests for the search-strategy script (check_query.py). Standard library only.
+
+Run from the repository root:  python -m unittest discover -s tests -v
+"""
+import csv
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CHECK = os.path.join(ROOT, "skills", "search-strategy", "scripts", "check_query.py")
+EXAMPLE = os.path.join(ROOT, "examples", "synthetic-search")
+
+
+def run(*args):
+    return subprocess.run([sys.executable, "-I", *args], capture_output=True, text=True)
+
+
+class Tmp(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.d = self.dir.name
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def path(self, name):
+        return os.path.join(self.d, name)
+
+    def write_text(self, name, text):
+        p = self.path(name)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(text)
+        return p
+
+    def write_csv(self, name, header, rows):
+        p = self.path(name)
+        with open(p, "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(header)
+            w.writerows(rows)
+        return p
+
+
+class TestSyntaxChecks(Tmp):
+    def test_valid_queries_across_databases(self):
+        cases = [
+            ("scopus", 'TITLE-ABS-KEY(("mass timber" OR "cross-laminated timber") AND (adopt* W/3 barrier*)) AND NOT DOCTYPE(re)'),
+            ("wos", 'TS=(("mass timber" OR "cross-laminated timber") AND (adopt* NEAR/3 barrier*))'),
+            ("pubmed", '("mass timber"[tiab] OR "cross-laminated timber"[tiab]) AND (adopt*[tiab] OR "uptake barrier"[tiab:~3])'),
+            ("sciencedirect", '("mass timber" OR "glulam") AND ("commercial building" OR office) AND (adoption OR barrier)'),
+            ("ebsco", '(TI ("mass timber" OR glulam) OR AB ("mass timber" OR glulam)) AND (adopt* N3 barrier*)'),
+            ("proquest", 'noft(("mass timber" OR glulam) AND (adopt* NEAR/3 barrier*))'),
+            ("ieee", '("Document Title":"mass timber" OR "Abstract":"mass timber") AND ("Document Title":adopt* OR "Abstract":barrier*)'),
+        ]
+        for db, q in cases:
+            with self.subTest(db=db):
+                out = run(CHECK, "syntax", "--db", db, "--query", q)
+                self.assertEqual(out.returncode, 0, f"{db}: {out.stdout}{out.stderr}")
+                self.assertIn("Result: PASS", out.stdout)
+
+    def test_unbalanced_parens_curly_quotes_and_unverified_fail(self):
+        q = '(\u201cmass timber\u201d[tiab] OR "Wood"[MeSH Terms] [UNVERIFIED]) AND (adopt*[tiab]'
+        out = run(CHECK, "syntax", "--db", "pubmed", "--query", q)
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("curly quote", out.stdout)
+        self.assertIn("[UNVERIFIED]", out.stdout)
+        self.assertIn("unmatched opening parenthesis", out.stdout)
+
+    def test_mixed_and_or_precedence_fails(self):
+        q = '("mass timber" OR "glulam" AND "commercial building")'
+        out = run(CHECK, "syntax", "--db", "generic", "--query", q)
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("mixed unparenthesised AND/OR", out.stdout)
+
+    def test_scopus_bare_not_and_near_leak_fail(self):
+        q = 'TITLE-ABS-KEY(("mass timber" NEAR/3 building*) AND (adopt* OR barrier*) NOT residential)'
+        out = run(CHECK, "syntax", "--db", "scopus", "--query", q)
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("Scopus requires 'AND NOT'", out.stdout)
+        self.assertIn("Scopus uses W/n", out.stdout)
+
+    def test_wos_short_truncation_and_scopus_leak_fail(self):
+        q = 'TS=((ab* W/2 timber) AND (adopt* OR uptake))'
+        out = run(CHECK, "syntax", "--db", "wos", "--query", q)
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("at least 3 characters", out.stdout)
+        self.assertIn("Web of Science uses NEAR/n", out.stdout)
+
+    def test_pubmed_lowercase_question_wildcard_and_short_truncation_fail(self):
+        q = '("mass timber"[tiab] or organi?ation*[tiab]) AND car*[tiab]'
+        out = run(CHECK, "syntax", "--db", "pubmed", "--query", q)
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("non-uppercase Boolean operator", out.stdout)
+        self.assertIn("does not support '?' or '$' wildcards", out.stdout)
+        self.assertIn("at least 4 characters", out.stdout)
+
+    def test_sciencedirect_boolean_limit_wildcards_and_proximity_fail(self):
+        # 9 Boolean connectors + wildcard + proximity
+        q = '(a OR b OR c OR d) AND (e OR f OR g) AND (h* NEAR/2 i OR j OR k)'
+        out = run(CHECK, "syntax", "--db", "sciencedirect", "--query", q)
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("at most 8 Boolean connectors", out.stdout)
+        self.assertIn("does not support '*' or '?' wildcards", out.stdout)
+        self.assertIn("does not support proximity operators", out.stdout)
+
+    def test_ebsco_proquest_ieee_cross_database_leaks_fail(self):
+        e = run(CHECK, "syntax", "--db", "ebsco", "--query", '(timber W/3 adopt*) AND (office OR hotel)')
+        self.assertEqual(e.returncode, 1)
+        self.assertIn("EBSCOhost proximity uses Nn or Wn", e.stdout)
+
+        pq = run(CHECK, "syntax", "--db", "proquest", "--query", 'noft((timber W/3 adopt*) AND (office OR hotel))')
+        self.assertEqual(pq.returncode, 1)
+        self.assertIn("ProQuest proximity uses NEAR/n", pq.stdout)
+
+        ie = run(CHECK, "syntax", "--db", "ieee", "--query", '("Document Title":ab* OR "Abstract":timber) AND (adopt* PRE/2 office)')
+        self.assertEqual(ie.returncode, 1)
+        self.assertIn("IEEE Xplore requires at least 3 characters", ie.stdout)
+        self.assertIn("IEEE Xplore proximity uses NEAR/n or ONEAR/n", ie.stdout)
+
+    def test_five_and_blocks_warns_and_strict_fails(self):
+        q = '(a OR b) AND (c OR d) AND (e OR f) AND (g OR h) AND (i OR j)'
+        w = run(CHECK, "syntax", "--db", "generic", "--query", q)
+        self.assertEqual(w.returncode, 0, w.stdout)
+        self.assertIn("5 top-level AND blocks", w.stdout)
+        s = run(CHECK, "syntax", "--db", "generic", "--query", q, "--strict")
+        self.assertEqual(s.returncode, 1)
+
+    def test_quoted_lowercase_and_does_not_false_positive(self):
+        q = 'TITLE-ABS-KEY(("oil and gas" OR "research and development") AND ("not for profit" OR "small or medium"))'
+        out = run(CHECK, "syntax", "--db", "scopus", "--query", q)
+        self.assertEqual(out.returncode, 0, out.stdout)
+        self.assertIn("Result: PASS", out.stdout)
+
+
+class TestSeedCheck(Tmp):
+    def test_csv_doi_and_title_matching_plus_near_match_and_miss(self):
+        seeds = self.write_csv("seeds.csv", ["id", "title", "doi"], [
+            ["S1", "Adoption of rainwater harvesting in Accra offices", "10.1000/abc.1"],
+            ["S2", "Roof-water collection in Johannesburg shopping centres", ""],
+            ["S3", "Facility managers perceptions of rainwater reuse in Nairobi hotels", ""],
+            ["S4", "Stormwater capture in Gaborone retail parks", "10.1000/miss.4"],
+        ])
+        results = self.write_csv("export.csv", ["EID", "Title", "DOI"], [
+            ["E1", "Different punctuation version of S1", "https://doi.org/10.1000/ABC.1"],
+            ["E2", "Roof water collection in Johannesburg shopping centres!", ""],
+            ["E3", "Facility managers perceptions of rainwater reuse in Nairobi hotel", ""],
+        ])
+        out_csv = self.path("report.csv")
+        r_fail = run(CHECK, "seed-check", "--seeds", seeds, "--results", results, "--out", out_csv)
+        self.assertEqual(r_fail.returncode, 1)
+        self.assertIn("Seed papers retrieved (exact): 2 of 4", r_fail.stdout)
+        self.assertIn("NEAR-MATCH S3", r_fail.stdout)
+        self.assertIn("MISSED     S4", r_fail.stdout)
+
+        with open(out_csv, encoding="utf-8") as f:
+            rows = {r["seed_id"]: r for r in csv.DictReader(f)}
+        self.assertEqual(rows["S1"]["match_type"], "doi")
+        self.assertEqual(rows["S2"]["match_type"], "title")
+        self.assertEqual(rows["S3"]["status"], "NEAR-MATCH")
+        self.assertEqual(rows["S4"]["status"], "MISSED")
+
+        r_allow = run(CHECK, "seed-check", "--seeds", seeds, "--results", results, "--allow-misses")
+        self.assertEqual(r_allow.returncode, 0, r_allow.stdout)
+
+
+class TestLogCheck(Tmp):
+    def test_planned_vs_executed_and_syntax_enforcement(self):
+        log = self.write_csv(
+            "log.csv",
+            ["database", "interface_platform", "status", "search_date", "exact_query",
+             "limits_filters", "records_retrieved", "seeds_retrieved"],
+            [
+                ["scopus", "Scopus (Elsevier)", "executed", "2026-12-08",
+                 'TITLE-ABS-KEY(("mass timber" OR glulam) AND (adopt* OR barrier*))',
+                 "English; 2015-2026", "120", "5/5"],
+                ["wos", "Web of Science Core Collection", "planned", "",
+                 'TS=(("mass timber" OR glulam) AND (adopt* OR barrier*))',
+                 "English; 2015-2026", "", ""],
+            ],
+        )
+        ok = run(CHECK, "log-check", "--log", log)
+        self.assertEqual(ok.returncode, 0, ok.stdout)
+        self.assertIn("executed: 1, planned: 1", ok.stdout)
+        self.assertIn("Total records identified across executed rows: 120", ok.stdout)
+
+        req = run(CHECK, "log-check", "--log", log, "--require-all-executed")
+        self.assertEqual(req.returncode, 1)
+        self.assertIn("status is still 'planned'", req.stdout)
+
+    def test_executed_row_with_unverified_or_bad_date_fails(self):
+        log = self.write_csv(
+            "bad.csv",
+            ["database", "interface_platform", "status", "search_date", "exact_query",
+             "limits_filters", "records_retrieved", "seeds_retrieved"],
+            [
+                ["pubmed", "PubMed (NLM)", "executed", "08/12/2026",
+                 '("Wood"[MeSH Terms] [UNVERIFIED]) AND (adopt*[tiab])',
+                 "None", "not-a-number", ""],
+            ],
+        )
+        out = run(CHECK, "log-check", "--log", log)
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("ISO search_date", out.stdout)
+        self.assertIn("non-negative integer", out.stdout)
+        self.assertIn("[UNVERIFIED]", out.stdout)
+
+
+class TestSyntheticSearchExample(unittest.TestCase):
+    def test_valid_batch_passes_and_flawed_batch_fails(self):
+        v = run(CHECK, "syntax", "--batch", os.path.join(EXAMPLE, "queries-valid.csv"))
+        self.assertEqual(v.returncode, 0, v.stdout + v.stderr)
+        self.assertEqual(v.stdout.count("Result: PASS"), 8)
+
+        f = run(CHECK, "syntax", "--batch", os.path.join(EXAMPLE, "queries-flawed.csv"))
+        self.assertEqual(f.returncode, 1)
+        self.assertEqual(f.stdout.count("Result: FAIL"), 4)
+
+    def test_seed_check_v1_misses_s04_and_v2_ris_passes(self):
+        s1 = run(CHECK, "seed-check",
+                 "--seeds", os.path.join(EXAMPLE, "seeds.csv"),
+                 "--results", os.path.join(EXAMPLE, "scopus-test-export_v1.csv"))
+        self.assertEqual(s1.returncode, 1)
+        self.assertIn("Seed papers retrieved (exact): 4 of 5", s1.stdout)
+        self.assertIn("MISSED     S04", s1.stdout)
+
+        s2 = run(CHECK, "seed-check",
+                 "--seeds", os.path.join(EXAMPLE, "seeds.csv"),
+                 "--results", os.path.join(EXAMPLE, "scopus-test-export_v2.ris"))
+        self.assertEqual(s2.returncode, 0, s2.stdout)
+        self.assertIn("Seed papers retrieved (exact): 5 of 5", s2.stdout)
+        self.assertIn("Result: PASS", s2.stdout)
+
+    def test_example_prisma_s_logs_pass_in_csv_and_md(self):
+        for fname in ("search-log_v1.csv", "search-log_v1.md"):
+            with self.subTest(fname=fname):
+                out = run(CHECK, "log-check",
+                          "--log", os.path.join(EXAMPLE, fname),
+                          "--require-all-executed")
+                self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+                self.assertIn("Total records identified across executed rows: 343", out.stdout)
+                self.assertIn("Result: PASS", out.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

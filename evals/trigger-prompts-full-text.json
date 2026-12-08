@@ -1,0 +1,20 @@
+{
+  "skill": "full-text-screening",
+  "should_trigger": [
+    "Use full-text-screening to assess the PDFs in this folder against my eligibility criteria",
+    "Screen these full-text PDFs for my systematic review",
+    "Run full-text eligibility assessment on the retrieved papers from title-abstract screening",
+    "Verify the quotations in reviewer1.csv against the PDFs in pdfs/",
+    "Reconcile the two full-text screening outputs and calculate Cohen's kappa",
+    "Check my folder of retrieved PDFs for missing titles, scanned files or preprints before screening",
+    "Finalise the included studies and PRISMA full-text exclusion reasons from reconciliation_v2.csv"
+  ],
+  "should_not_trigger": [
+    "Screen these 200 titles and abstracts from Scopus in results.csv",
+    "Deduplicate my Web of Science and Scopus exports",
+    "Help me build Boolean search terms for PubMed and Scopus",
+    "Extract effect sizes and sample sizes from the 15 included studies",
+    "Draw a PRISMA 2020 flow diagram from these numbers",
+    "Summarise this single PDF for me"
+  ]
+}

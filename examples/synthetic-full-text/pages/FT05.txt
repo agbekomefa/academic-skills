@@ -1,0 +1,24 @@
+===== PDF PAGE 1 =====
+SYNTHETIC EXAMPLE ARTICLE (INVENTED FOR TESTING)
+Lifecycle Cost Perceptions and Adoption Delays in South African Retail Centres
+N. Dlamini, T. Mokoena and R. Pillay (2025) | Synthetic Construction Economics,
+19(4), 210-224
+Abstract: Commercial landlords frequently cite uncertain lifecycle costs when
+delaying rainwater harvesting investments. This paper analyses financial appraisal
+barriers in South African retail centres.
+1. Introduction: While engineering models often demonstrate favourable payback for
+large commercial roofs, real estate investment committees apply short capital
+horizons that disadvantage water-efficiency retrofits.
+
+===== PDF PAGE 2 =====
+Dlamini et al. (2025) - Page 2
+2. Data Source: This paper draws on the same three Johannesburg shopping centres
+(Centres A, B and C) and the 18 stakeholder interviews collected in 2023 and
+previously reported in Dlamini and Mokoena (2024), re-analysing financial
+appraisal transcripts and capital budget sheets.
+3. Findings: Investment committees required payback under three years for nonrevenue infrastructure, whereas rainwater retrofits projected five-to-seven-year
+payback periods. Maintenance cost uncertainty further discouraged adoption.
+4. Conclusion: Reframing rainwater systems under operational risk budgets rather
+than utility-payback thresholds helped unlock approval at two of the three
+centres.
+

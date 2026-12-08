@@ -1,0 +1,26 @@
+===== PDF PAGE 1 =====
+SYNTHETIC EXAMPLE ARTICLE (INVENTED FOR TESTING)
+Hydraulic Sizing and Storage Efficiency of Hotel Rainwater Tanks in Lusaka
+M. Banda and L. Phiri (2023) | Synthetic Water Engineering Journal, 14(2), 77-90
+Abstract: We evaluate optimal tank volumes and volumetric reliability for rooftop
+rainwater harvesting across twelve commercial hotels in Lusaka, Zambia, using
+twenty-year daily rainfall records.
+1. Introduction: Commercial hospitality buildings possess large roof footprints
+suitable for seasonal water capture. Sizing storage tanks accurately is critical
+in strongly seasonal tropical climates.
+2. Methods: Roof catchment areas and daily guest water demand were measured at
+twelve commercial hotels in Lusaka. Daily mass-balance simulations tested tank
+capacities from 10 to 150 cubic metres using 2001-2020 meteorological station
+data.
+
+===== PDF PAGE 2 =====
+Banda and Phiri (2023) - Page 2
+3. Results: A storage volume of 65 cubic metres achieved 72 percent volumetric
+reliability for non-potable hotel uses during the wet season, falling to 18
+percent during dry-season months.
+4. Scope Boundary: The study measured hydraulic performance and tank sizing
+efficiency exclusively; it did not investigate management adoption decisions,
+behavioural drivers or organisational barriers to uptake.
+5. Conclusion: Combining rainwater tanks with seasonal storage optimisation
+reduces peak municipal withdrawals in Lusaka hotels.
+

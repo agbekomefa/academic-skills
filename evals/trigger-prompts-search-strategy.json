@@ -1,0 +1,20 @@
+{
+  "skill": "search-strategy",
+  "should_trigger": [
+    "Use search-strategy to build Boolean search strings for my scoping review on rainwater harvesting in commercial buildings",
+    "Help me translate this Scopus search string to Web of Science, PubMed and ScienceDirect",
+    "Check my search syntax and ScienceDirect Boolean limits before I run the search",
+    "Run a PRESS 2015 review on these draft database search strings",
+    "Build a PCC concept table and seed-paper search strategy from these five benchmark papers",
+    "Check whether my Scopus RIS export retrieved all of my seed papers",
+    "Audit my PRISMA-S search log and check that all executed search strings are valid"
+  ],
+  "should_not_trigger": [
+    "Screen these 200 titles and abstracts from Scopus in results.csv",
+    "Assess the full-text PDFs in this folder against my eligibility criteria",
+    "Deduplicate my exported records from Scopus and Web of Science",
+    "Draw a PRISMA 2020 flow diagram from these screening counts",
+    "Extract effect sizes and sample characteristics from my included studies",
+    "Summarise the main findings of this systematic review PDF"
+  ]
+}
