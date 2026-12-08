@@ -147,6 +147,40 @@ class TestSyntaxChecks(Tmp):
         self.assertEqual(ok.returncode, 0, ok.stdout)
         self.assertNotIn("bare short uppercase acronym", ok.stdout)
 
+    def test_grouped_proximity_acronyms_pass_while_genuine_bare_occurrences_warn(self):
+        # Grouped OR operands adjacent to proximity operators (left or right side, nested parens)
+        guarded_cases = [
+            ("scopus", 'TITLE-ABS-KEY(("technology acceptance" OR ((TAM OR TAM2 OR TAM3) W/5 (accept* OR adopt* OR model*))) AND (manufactur* OR factory))'),
+            ("wos", 'TS=(("technology acceptance" OR ((TAM OR TAM2 OR TAM3) NEAR/5 (accept* OR adopt* OR model*))) AND (manufactur* OR factory))'),
+            ("wos", 'TS=(((accept* OR adopt*) NEAR/5 ("TAM" OR TAM2)) AND (manufactur* OR factory))'),
+            ("scopus", 'TITLE-ABS-KEY(((((TAM OR TAM2)) W/5 accept*) OR "technology acceptance model") AND (manufactur* OR factory))'),
+            ("ebsco", '(TI ((TAM OR TAM2) N5 (accept* OR adopt*))) AND (TI (manufactur* OR factory))'),
+        ]
+        for db, q in guarded_cases:
+            with self.subTest(db=db, q=q):
+                out = run(CHECK, "syntax", "--db", db, "--query", q, "--strict")
+                self.assertEqual(out.returncode, 0, f"{db}: {out.stdout}{out.stderr}")
+                self.assertNotIn("bare short uppercase acronym", out.stdout)
+
+        # Same acronym guarded once AND bare elsewhere in the query must still warn
+        mixed = 'TITLE-ABS-KEY((((TAM OR TAM2) W/5 accept*) OR TAM) AND (manufactur* OR factory))'
+        m_out = run(CHECK, "syntax", "--db", "scopus", "--query", mixed, "--strict")
+        self.assertEqual(m_out.returncode, 1)
+        self.assertIn("bare short uppercase acronym(s) found (TAM)", m_out.stdout)
+
+        # Bare acronym inside an OR group NOT adjacent to proximity must still warn, while a separate guarded acronym does not
+        non_prox_or = 'TITLE-ABS-KEY(("technology acceptance" OR TAM OR ((BIM OR "BIM2") W/5 adopt*)) AND (manufactur* OR factory))'
+        np_out = run(CHECK, "syntax", "--db", "scopus", "--query", non_prox_or)
+        self.assertEqual(np_out.returncode, 0, np_out.stdout)
+        self.assertIn("bare short uppercase acronym(s) found (TAM)", np_out.stdout)
+        self.assertNotIn("BIM", np_out.stdout)
+
+        # Acronym separated from a proximity operator by AND inside the same group is not guarded
+        and_inside = 'TITLE-ABS-KEY(((TAM AND manufactur*) W/5 accept*) AND factory)'
+        ai_out = run(CHECK, "syntax", "--db", "scopus", "--query", and_inside, "--strict")
+        self.assertEqual(ai_out.returncode, 1)
+        self.assertIn("bare short uppercase acronym(s) found (TAM)", ai_out.stdout)
+
 
 class TestAuditExport(Tmp):
     def test_csv_audit_reports_filters_keywords_and_acronym_noise(self):
@@ -279,6 +313,64 @@ class TestLogCheck(Tmp):
         self.assertIn("ISO search_date", out.stdout)
         self.assertIn("non-negative integer", out.stdout)
         self.assertIn("[UNVERIFIED]", out.stdout)
+
+    def test_log_check_rejects_placeholders_in_executed_and_warns_in_planned(self):
+        planned_md = self.write_text(
+            "planned.md",
+            "\n".join([
+                "| database | interface_platform | status | search_date | exact_query | limits_filters | records_retrieved | seeds_retrieved |",
+                "|---|---|---|---|---|---|---|---|",
+                "| scopus | Scopus (Elsevier) | planned | | See below | None | | |",
+                "| wos | Web of Science Core Collection | planned | | `see §5, WoS v2` | None | | |",
+                "| pubmed | PubMed (NLM) | planned | | TBD | None | | |",
+                "| proquest | ProQuest | planned | | [paste exact planned string] | None | | |",
+            ]),
+        )
+        p_out = run(CHECK, "log-check", "--log", planned_md)
+        self.assertEqual(p_out.returncode, 0, p_out.stdout)
+        self.assertIn("Result: PASS", p_out.stdout)
+        self.assertIn("cross-reference pointer ('See below')", p_out.stdout)
+        self.assertIn("cross-reference pointer ('see §5, WoS v2')", p_out.stdout)
+        self.assertIn("placeholder value ('TBD')", p_out.stdout)
+        self.assertIn("template bracket placeholder ('[paste exact planned string]')", p_out.stdout)
+
+        bad_exec_values = [
+            "See below",
+            "see §5, Scopus v2",
+            "See Section 5",
+            "TBD",
+            "N/A",
+            "[exact copy-pasteable string]",
+            "queries_v2.csv",
+        ]
+        for val in bad_exec_values:
+            with self.subTest(exact_query=val):
+                bad_csv = self.write_csv(
+                    "exec_bad.csv",
+                    ["database", "interface_platform", "status", "search_date", "exact_query",
+                     "limits_filters", "records_retrieved", "seeds_retrieved"],
+                    [["scopus", "Scopus (Elsevier)", "executed", "2026-12-08", val, "None", "42", "5/5"]],
+                )
+                e_out = run(CHECK, "log-check", "--log", bad_csv)
+                self.assertEqual(e_out.returncode, 1, f"expected FAIL for {val!r}: {e_out.stdout}")
+                self.assertIn("Result: FAIL", e_out.stdout)
+
+    def test_log_check_accepts_legitimate_plain_single_term_executed_queries(self):
+        good_plain = self.write_csv(
+            "exec_plain.csv",
+            ["database", "interface_platform", "status", "search_date", "exact_query",
+             "limits_filters", "records_retrieved", "seeds_retrieved"],
+            [
+                ["scopus", "Scopus (Elsevier)", "executed", "2026-12-08", "bibliometrics", "None", "15", "n/a"],
+                ["wos", "Web of Science Core Collection", "executed", "2026-12-08", '"mass timber"', "None", "31", "n/a"],
+                ["pubmed", "PubMed (NLM)", "executed", "2026-12-08", "diabetes mellitus", "None", "120", "n/a"],
+                ["generic", "Generic", "executed", "2026-12-08", "ergonomics", "None", "8", "n/a"],
+            ],
+        )
+        out = run(CHECK, "log-check", "--log", good_plain, "--require-all-executed")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("Result: PASS", out.stdout)
+        self.assertIn("Total records identified across executed rows: 174", out.stdout)
 
 
 class TestSyntheticSearchExample(unittest.TestCase):

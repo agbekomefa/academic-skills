@@ -44,7 +44,7 @@ File: `[review]-seeds_v1.csv` (`id,title,doi,authors,year`).
 
 ## 4. Database search summary (PRISMA-S items 1–13)
 
-*Keep every row explicitly `planned` until the researcher runs the search and supplies the actual date and hit count. Run `scripts/check_query.py log-check` on this table (or the companion CSV) before reporting.*
+*Keep every row explicitly `planned` until the researcher runs the search and supplies the actual date and hit count. Store the **full verbatim search string** in `exact_query` inside the file you audit with `scripts/check_query.py log-check`: either directly in the Markdown table below, or in the companion `[review]-search-log_v1.csv` (if you keep short pointers such as `see §5` in the Markdown summary table for readability, run `log-check` against the CSV). `log-check` warns on pointer/placeholder entries in `planned` rows and fails them in `executed` rows.*
 
 | database | interface_platform | status | search_date | exact_query | limits_filters | records_retrieved | seeds_retrieved |
 |---|---|---|---|---|---|---|---|

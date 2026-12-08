@@ -76,6 +76,48 @@ RESERVED_UPPER_TOKENS = {
 PROX_TOKEN_RE = re.compile(r"^(?:W/\d+|PRE/\d+|NEAR/\d+|ONEAR/\d+|N/\d+|P/\d+|[NW]\d+)$", re.I)
 BARE_ACRONYM_RE = re.compile(r"^[A-Z]{2,4}$")
 
+QUERY_POINTER_RE = re.compile(
+    r"^(?:"
+    r"(?:please\s+)?(?:see|refer\s+to)\s+"
+    r"(?:below|above|section\b|sec\.?\b|§|appendix\b|table\b|file\b|attached\b|companion\b|csv\b|log\b)"
+    r"|(?:shown|listed|as)\s+(?:below|above|in\s+(?:section\b|sec\.?\b|§|appendix\b|table\b))"
+    r"|in\s+(?:section\b|sec\.?\b|§|appendix\b)"
+    r"|same\s+as\s+(?:above|below|scopus|wos|pubmed|sciencedirect|ebsco|proquest|ieee|row\b)"
+    r"|(?:section|sec\.?)\s*\d+\b"
+    r"|§\s*\d+\b"
+    r"|(?:insert|paste)\s+(?:exact\s+)?(?:planned\s+|executed\s+)?(?:query|search\s+string)\b"
+    r"|[\w./-]+\.(?:csv|md|txt|json)$"
+    r")",
+    re.I,
+)
+QUERY_PLACEHOLDER_EXACT = {
+    "tbd", "todo", "to be determined", "to be decided", "to be added",
+    "pending", "planned", "draft", "placeholder", "n/a", "na", "none",
+    "nil", "null", "-", "--", "—", "...", "…",
+}
+
+
+def _detect_query_placeholder(query: str) -> str | None:
+    """Return a short reason if exact_query is a known pointer or placeholder, else None."""
+    s = (query or "").strip()
+    if not s:
+        return None
+    # Quoted phrases or strings containing Boolean operators / database syntax are real queries
+    if s.startswith('"') and s.endswith('"') and len(s) >= 2:
+        return None
+    if re.search(r"\b(?:AND|OR|NOT)\b", s) or re.search(r"(?:TITLE-ABS-KEY|TS=|noft\(|\[tiab|\[MeSH)", s, re.I):
+        return None
+    if (s.startswith("[") and s.endswith("]") and "]" not in s[1:-1]) or (
+        s.startswith("<") and s.endswith(">") and ">" not in s[1:-1]
+    ):
+        return "template bracket placeholder"
+    norm = re.sub(r"\s+", " ", s.strip(" \t\r\n.,;:"))
+    if norm.lower() in QUERY_PLACEHOLDER_EXACT:
+        return "placeholder value"
+    if QUERY_POINTER_RE.match(norm):
+        return "cross-reference pointer"
+    return None
+
 STOPWORDS = {
     "a", "about", "above", "across", "after", "again", "against", "all", "also", "am",
     "among", "an", "and", "any", "are", "as", "at", "be", "because", "been", "before",
@@ -238,10 +280,66 @@ def _tokenize_boolean(masked: str) -> list[tuple[str, str]]:
     return tokens
 
 
-def _find_bare_acronyms(tokens: list[tuple[str, str]]) -> list[str]:
-    """Detect standalone 2-4 letter ALL-CAPS acronyms not constrained by a proximity operator."""
-    found: list[str] = []
+def _next_non_tag_token(tokens: list[tuple[str, str]], start_idx: int) -> str:
+    """Return the text of the first token at/after start_idx, skipping postfix [...] tags."""
+    i = start_idx
     n = len(tokens)
+    while i < n and tokens[i][1].startswith("["):
+        i += 1
+    return tokens[i][1] if i < n else ""
+
+
+def _find_bare_acronyms(tokens: list[tuple[str, str]]) -> list[str]:
+    """Detect standalone 2-4 letter ALL-CAPS acronyms not constrained by a proximity operator.
+
+    Recognises both direct adjacency (e.g. ``TAM W/5 accept*``) and grouped OR operands
+    immediately adjacent to a proximity operator (e.g. ``((TAM OR TAM2) W/5 accept*)``
+    or ``(accept* NEAR/5 (TAM OR TAM2))``), while still flagging genuine bare occurrences
+    elsewhere in the query.
+    """
+    n = len(tokens)
+    # Build matching parenthesis pairs and track direct-level Boolean operators inside each group
+    open_to_close: dict[int, int] = {}
+    group_direct_ops: dict[int, set[str]] = {}
+    enclosing_groups: list[list[int]] = [[] for _ in range(n)]
+    stack: list[int] = []
+
+    for idx, (kind, val) in enumerate(tokens):
+        if kind == "LPAREN":
+            stack.append(idx)
+            group_direct_ops[idx] = set()
+        elif kind == "RPAREN":
+            if stack:
+                open_idx = stack.pop()
+                open_to_close[open_idx] = idx
+        else:
+            if stack:
+                enclosing_groups[idx] = list(stack)
+                if kind == "OP":
+                    group_direct_ops[stack[-1]].add(val)
+
+    def _is_proximity_guarded(idx: int) -> bool:
+        # 1. Directly adjacent to a proximity operator
+        prev_tok = tokens[idx - 1][1] if idx > 0 else ""
+        next_tok = _next_non_tag_token(tokens, idx + 1)
+        if PROX_TOKEN_RE.match(prev_tok) or PROX_TOKEN_RE.match(next_tok):
+            return True
+        # 2. Enclosed in a matched OR/singleton paren group immediately adjacent to a proximity operator
+        for open_idx in reversed(enclosing_groups[idx]):
+            close_idx = open_to_close.get(open_idx)
+            if close_idx is None:
+                break
+            ops = group_direct_ops.get(open_idx, set())
+            if ops - {"OR"}:
+                # Non-OR Boolean operator (AND / NOT / AND NOT) breaks proximity operand scope
+                break
+            g_prev = tokens[open_idx - 1][1] if open_idx > 0 else ""
+            g_next = _next_non_tag_token(tokens, close_idx + 1)
+            if PROX_TOKEN_RE.match(g_prev) or PROX_TOKEN_RE.match(g_next):
+                return True
+        return False
+
+    found: list[str] = []
     for idx, (kind, val) in enumerate(tokens):
         if kind != "TERM":
             continue
@@ -253,13 +351,7 @@ def _find_bare_acronyms(tokens: list[tuple[str, str]]) -> list[str]:
             acr = val
         if not acr:
             continue
-        # Skip if immediately preceded or followed by a proximity operator (ignoring postfix [tiab] tags)
-        prev_tok = tokens[idx - 1][1] if idx > 0 else ""
-        next_idx = idx + 1
-        if next_idx < n and tokens[next_idx][1].startswith("["):
-            next_idx += 1
-        next_tok = tokens[next_idx][1] if next_idx < n else ""
-        if PROX_TOKEN_RE.match(prev_tok) or PROX_TOKEN_RE.match(next_tok):
+        if _is_proximity_guarded(idx):
             continue
         if acr not in found:
             found.append(acr)
@@ -992,7 +1084,8 @@ def cmd_log_check(args: argparse.Namespace) -> int:
         if not exact_query:
             errors.append(f"{label}: missing exact_query")
 
-        sres = check_syntax(exact_query, db_raw) if exact_query else None
+        placeholder_reason = _detect_query_placeholder(exact_query) if exact_query else None
+        sres = check_syntax(exact_query, db_raw) if (exact_query and not placeholder_reason) else None
 
         if status == "planned":
             planned_count += 1
@@ -1003,7 +1096,12 @@ def cmd_log_check(args: argparse.Namespace) -> int:
                 warnings.append(msg)
             if hits_raw:
                 errors.append(f"{label}: 'planned' row must not record records_retrieved ({hits_raw})")
-            if sres and not sres.ok:
+            if placeholder_reason:
+                warnings.append(
+                    f"{label}: planned row exact_query is a {placeholder_reason} ({exact_query!r}); "
+                    "replace with the full verbatim string (or run log-check on the companion CSV) before execution"
+                )
+            elif sres and not sres.ok:
                 for e in sres.errors:
                     warnings.append(f"{label} [planned syntax]: {e}")
         else:
@@ -1020,7 +1118,12 @@ def cmd_log_check(args: argparse.Namespace) -> int:
                 warnings.append(f"{label}: limits_filters is blank (write 'None' explicitly if no filters were applied)")
             if not seeds_raw:
                 warnings.append(f"{label}: seeds_retrieved is blank (record seed-paper check outcome)")
-            if sres and not sres.ok:
+            if placeholder_reason:
+                errors.append(
+                    f"{label}: executed row exact_query is a {placeholder_reason} ({exact_query!r}); "
+                    "store the full verbatim search string in this table or validate the companion CSV containing full strings"
+                )
+            elif sres and not sres.ok:
                 for e in sres.errors:
                     errors.append(f"{label} [executed syntax]: {e}")
 
